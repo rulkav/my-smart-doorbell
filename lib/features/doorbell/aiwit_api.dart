@@ -1,0 +1,272 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+
+import 'p2p_config.dart';
+
+class AiwitSession {
+  const AiwitSession({
+    required this.id,
+    required this.username,
+    required this.clientId,
+    required this.p2pConfig,
+  });
+
+  final String id;
+  final String username;
+  final String clientId;
+  final P2pConfig p2pConfig;
+}
+
+class AiwitDevice {
+  const AiwitDevice({
+    required this.cameraId,
+    required this.name,
+    this.batteryPercent,
+    this.signalDbm,
+  });
+
+  final String cameraId;
+  final String name;
+  final int? batteryPercent;
+  final int? signalDbm;
+}
+
+/// Minimal authenticated entry point for the official Aiwit/Eken API.
+/// The returned session remains in memory only.
+class AiwitApi {
+  static const _baseUrl = 'https://api.v2.gdxp.com';
+  static const _loginPath = '$_baseUrl/app_group/login';
+  static const _signSuffix = 'EKDB_ni&Hb&Zt&zz^7qn9';
+
+  Future<AiwitSession> signIn({
+    required String email,
+    required String password,
+    required String clientId,
+  }) async {
+    final account = email.trim();
+    final reply = await _postForm(_loginPath, {
+      'username': account,
+      'password': password,
+      'pushToken': 'pushToken',
+      'sign': md5
+          .convert(utf8.encode('$account/$password$_signSuffix'))
+          .toString(),
+      'appSn': clientId.trim(),
+    }, clientId: clientId.trim());
+    final response = reply.body;
+    if (response['resultCode'] != 0 || response['content'] is! Map) {
+      final serverCode = response['resultCode'] ?? 'missing';
+      final message = response['msg'] ?? 'No server message';
+      debugPrint(
+        'Aiwit sign-in rejected: HTTP ${reply.statusCode}, code $serverCode',
+      );
+      throw StateError(
+        'Aiwit sign-in failed (HTTP ${reply.statusCode}, code $serverCode): $message',
+      );
+    }
+    final content = Map<String, dynamic>.from(response['content'] as Map);
+    final sessionId = content['session_id'];
+    if (sessionId is! String || sessionId.isEmpty) {
+      throw StateError('Aiwit did not return a session ID.');
+    }
+    return AiwitSession(
+      id: sessionId,
+      username: content['username'] as String? ?? account,
+      clientId: clientId.trim(),
+      p2pConfig: _readP2pConfig(content),
+    );
+  }
+
+  /// Loads the devices bound to the signed-in Aiwit account. The official
+  /// client exposes the P2P camera identifier as `device_sn`.
+  Future<List<AiwitDevice>> devices(AiwitSession session) async {
+    final reply = await _get(
+      '$_baseUrl/app_group/list_v2/${Uri.encodeComponent(session.id)}/${Uri.encodeComponent(session.clientId)}',
+      clientId: session.clientId,
+    );
+    final response = reply.body;
+    if (response['resultCode'] != 0 || response['content'] is! Map) {
+      throw StateError(
+        'Aiwit device list failed (HTTP ${reply.statusCode}, '
+        'code ${response['resultCode'] ?? 'missing'}): '
+        '${response['msg'] ?? 'No server message'}',
+      );
+    }
+    final content = Map<String, dynamic>.from(response['content'] as Map);
+    final list = content['list'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .map((device) {
+          final cameraId = device['device_sn']?.toString().trim() ?? '';
+          final name = device['alias']?.toString().trim().isNotEmpty == true
+              ? device['alias'].toString().trim()
+              : device['name']?.toString().trim().isNotEmpty == true
+              ? device['name'].toString().trim()
+              : cameraId;
+          return AiwitDevice(
+            cameraId: cameraId,
+            name: name,
+            batteryPercent: _readInt(device, const [
+              'battery',
+              'battery_level',
+              'battery_percent',
+              'power',
+            ]),
+            signalDbm: _readInt(device, const [
+              'rssi',
+              'wifi_rssi',
+              'signal',
+              'signal_dbm',
+            ]),
+          );
+        })
+        .where((device) => device.cameraId.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  Future<_AiwitReply> _postForm(
+    String url,
+    Map<String, String> values, {
+    required String clientId,
+  }) async {
+    final client = HttpClient();
+    try {
+      final request = await client.postUrl(Uri.parse(url));
+      _addOfficialHeaders(request, clientId);
+      request.headers.contentType = ContentType(
+        'application',
+        'x-www-form-urlencoded',
+      );
+      request.write(
+        values.entries
+            .map(
+              (entry) =>
+                  '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}',
+            )
+            .join('&'),
+      );
+      final response = await request.close().timeout(
+        const Duration(seconds: 15),
+      );
+      final body = await utf8.decodeStream(response);
+      final decoded = jsonDecode(body);
+      if (decoded is! Map) throw StateError('Unexpected Aiwit response.');
+      return _AiwitReply(
+        response.statusCode,
+        Map<String, dynamic>.from(decoded),
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<_AiwitReply> _get(String url, {required String clientId}) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(url));
+      _addOfficialHeaders(request, clientId);
+      final response = await request.close().timeout(
+        const Duration(seconds: 15),
+      );
+      final body = await utf8.decodeStream(response);
+      final decoded = jsonDecode(body);
+      if (decoded is! Map) throw StateError('Unexpected Aiwit response.');
+      return _AiwitReply(
+        response.statusCode,
+        Map<String, dynamic>.from(decoded),
+      );
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  void _addOfficialHeaders(HttpClientRequest request, String clientId) {
+    // These are sent by the official Aiwit Android client for both login and
+    // authenticated device-list requests.
+    request.headers
+      ..set('AppName', 'LiveHome')
+      ..set('AppLang', 'en')
+      ..set('AppVersion', '2.6.2')
+      ..set('SystemVersion', 'MySmartDoorBell_iOS')
+      ..set('AppID', clientId)
+      ..set('OS', '2');
+  }
+
+  P2pConfig _readP2pConfig(Map<String, dynamic> content) {
+    const fallback = P2pConfig.defaults();
+    final encryptedServers = _readServerList(content['p2p_encrypt_servers']);
+    final plainServers = _readServerList(content['p2p_servers']);
+    final useEncryptedP2p = encryptedServers.isNotEmpty;
+    final p2pServers = useEncryptedP2p ? encryptedServers : plainServers;
+    final stunServers = _readServerList(content['stun_servers']);
+    final p2p = p2pServers.isNotEmpty ? p2pServers.first : null;
+    final stun = stunServers.isNotEmpty ? stunServers.first : null;
+    final config = P2pConfig(
+      p2pServer: p2p?.host ?? fallback.p2pServer,
+      p2pPort: p2p?.port ?? fallback.p2pPort,
+      stunServer: stun?.host ?? fallback.stunServer,
+      stunPort: stun?.port ?? fallback.stunPort,
+      encrypt: useEncryptedP2p,
+      useKcp: content['use_kcp']?.toString() == '1',
+    );
+    debugPrint(
+      'Aiwit P2P config: '
+      '${config.p2pServer}:${config.p2pPort}, '
+      'STUN ${config.stunServer}:${config.stunPort}, '
+      'encrypt=${config.encrypt}, '
+      'useKcp=${config.useKcp}',
+    );
+    return config;
+  }
+
+  List<_ServerEndpoint> _readServerList(Object? value) {
+    if (value is! List) {
+      return const [];
+    }
+    return value
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .map((server) {
+          final host = server['ip']?.toString().trim() ?? '';
+          final port = int.tryParse(server['port']?.toString() ?? '');
+          if (host.isEmpty || port == null || port <= 0) {
+            return null;
+          }
+          return _ServerEndpoint(host, port);
+        })
+        .whereType<_ServerEndpoint>()
+        .toList(growable: false);
+  }
+
+  int? _readInt(Map<String, dynamic> source, List<String> keys) {
+    for (final key in keys) {
+      final value = source[key];
+      if (value is int) return value;
+      if (value is num) return value.round();
+      if (value is String) {
+        final parsed = int.tryParse(value.trim());
+        if (parsed != null) return parsed;
+      }
+    }
+    return null;
+  }
+}
+
+class _ServerEndpoint {
+  const _ServerEndpoint(this.host, this.port);
+
+  final String host;
+  final int port;
+}
+
+class _AiwitReply {
+  const _AiwitReply(this.statusCode, this.body);
+
+  final int statusCode;
+  final Map<String, dynamic> body;
+}

@@ -1,0 +1,110 @@
+package com.appcraft.smartdoorbell1
+
+import androidx.annotation.NonNull
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.platform.PlatformViewRegistry
+
+class MainActivity : FlutterActivity() {
+    private val channel = "flavor_channel"
+    private val liveChannel = "smart_doorbell/live_video"
+    private val p2pChannel = "smart_doorbell/p2p"
+    private var p2pBridge: NativeP2pBridge? = null
+
+    override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channel)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getFlavor") result.success(BuildConfig.FLAVOR)
+                else result.notImplemented()
+            }
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "smart_doorbell/live_video",
+            LiveVideoViewFactory(),
+        )
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, liveChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "configure" -> {
+                        val key = call.argument<String>("key") ?: ""
+                        LiveVideoRegistry.pendingKey = key
+                        LiveVideoRegistry.current?.configure(key)
+                        val relayConfig = RelayConfig(
+                            call.argument<String>("clientId") ?: "",
+                            call.argument<String>("cameraId") ?: "",
+                            call.argument<String>("relayHost") ?: "",
+                            call.argument<Int>("videoPort") ?: 0,
+                            call.argument<Int>("audioPort") ?: 0,
+                            call.argument<Int>("speakPort") ?: 0,
+                            call.argument<Boolean>("useKcp") ?: false,
+                        )
+                        LiveVideoRegistry.pendingRelay = relayConfig
+                        LiveVideoRegistry.current?.startRelay(relayConfig)
+                        result.success(null)
+                    }
+                    "packet" -> {
+                        val bytes = call.argument<ByteArray>("data")
+                        if (bytes != null) LiveVideoRegistry.current?.push(bytes)
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        LiveVideoRegistry.pendingRelay = null
+                        LiveVideoRegistry.pendingKey = null
+                        LiveVideoRegistry.current?.stop()
+                        result.success(null)
+                    }
+                    "stats" -> result.success(
+                        LiveVideoRegistry.current?.stats() ?: mapOf(
+                            "downKbps" to 0,
+                            "upKbps" to 0,
+                            "receivedBytes" to 0L,
+                            "sentBytes" to 0L,
+                        )
+                    )
+                    "setAudioBlocked" -> {
+                        LiveVideoRegistry.current?.setAudioBlocked(
+                            call.argument<Boolean>("blocked") ?: false,
+                        )
+                        result.success(null)
+                    }
+                    "screenshot" -> {
+                        val view = LiveVideoRegistry.current
+                        if (view == null) result.error("NO_VIDEO", "Live video view is not available.", null)
+                        else view.captureFrame(result)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        val p2pMethodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, p2pChannel)
+        p2pBridge = NativeP2pBridge(p2pMethodChannel)
+        p2pMethodChannel.setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "start" -> {
+                        p2pBridge?.start(
+                            call.argument<String>("clientId") ?: "",
+                            call.argument<String>("p2pServer") ?: "47.107.28.145",
+                            call.argument<Int>("p2pPort") ?: 9003,
+                            call.argument<String>("stunServer") ?: "47.91.164.241",
+                            call.argument<Int>("stunPort") ?: 17051,
+                            call.argument<Boolean>("encrypt") ?: false,
+                        )
+                        result.success(null)
+                    }
+                    "connect" -> {
+                        p2pBridge?.connect(call.argument<String>("cameraId") ?: "")
+                        result.success(null)
+                    }
+                    "stop" -> {
+                        p2pBridge?.stop()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (error: Throwable) {
+                result.error("P2P_ERROR", error.message, null)
+            }
+        }
+    }
+}

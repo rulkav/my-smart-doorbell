@@ -1,0 +1,81 @@
+import 'package:flutter/material.dart';
+import 'package:my_smart_door_bell/features/posts/posts.dart';
+import 'package:my_smart_door_bell/features/doorbell/doorbell_screen.dart';
+import 'package:go_router/go_router.dart';
+
+import 'screens/screens.dart';
+import 'widgets/widgets.dart';
+
+/* * * * * * * * * * * *
+*
+* /home
+* /pages
+*     /pages/1
+*     /pages/2
+*     ...
+*     /pages/test
+*
+* * * * * * * * * * * */
+const String homeRoute = '/';
+const String pagesRoute = '/pages';
+const String postsRoute = '/posts';
+const String pagesDynamicRoute = ':id';
+const String firstPageRoute = '/pages/1';
+const String doorbellRoute = '/doorbell';
+
+final goRouter = GoRouter(
+  initialLocation: homeRoute,
+  errorBuilder: (context, state) => ErrorScreen(state.error),
+  routes: [
+    GoRoute(
+      path: doorbellRoute,
+      pageBuilder: (context, state) =>
+          _TransitionPage(key: state.pageKey, child: const DoorbellScreen()),
+    ),
+    GoRoute(
+      path: homeRoute,
+      pageBuilder: (context, state) =>
+          _TransitionPage(key: state.pageKey, child: const HomeScreen()),
+    ),
+    GoRoute(
+      path: postsRoute,
+      pageBuilder: (context, state) =>
+          _TransitionPage(key: state.pageKey, child: const PostsScreen()),
+      routes: <RouteBase>[
+        GoRoute(
+          path: pagesDynamicRoute,
+          // builder: (BuildContext context, GoRouterState state) {
+          //   return const PageWidget();
+          // },
+          pageBuilder: (context, state) =>
+              _TransitionPage(key: state.pageKey, child: const PageWidget()),
+        ),
+      ],
+    ),
+    GoRoute(
+      path: pagesRoute,
+      pageBuilder: (context, state) =>
+          _TransitionPage(key: state.pageKey, child: const PagesListScreen()),
+      routes: <RouteBase>[
+        GoRoute(
+          path: pagesDynamicRoute,
+          // builder: (BuildContext context, GoRouterState state) {
+          //   return const PageWidget();
+          // },
+          pageBuilder: (context, state) =>
+              _TransitionPage(key: state.pageKey, child: const PageWidget()),
+        ),
+      ],
+    ),
+  ],
+);
+
+class _TransitionPage extends CustomTransitionPage {
+  _TransitionPage({super.key, required super.child})
+    : super(
+        transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+            FadeTransition(opacity: animation, child: child),
+        // create your own or use an existing one
+        // ScaleTransition(scale: animation, child: child),
+      );
+}
