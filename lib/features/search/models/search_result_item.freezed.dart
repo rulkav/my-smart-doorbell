@@ -78,7 +78,7 @@ as GithubUser,
 @override
 @pragma('vm:prefer-inline')
 $GithubUserCopyWith<$Res> get owner {
-
+  
   return $GithubUserCopyWith<$Res>(_self.owner, (value) {
     return _then(_self.copyWith(owner: value));
   });
@@ -291,7 +291,7 @@ as GithubUser,
 @override
 @pragma('vm:prefer-inline')
 $GithubUserCopyWith<$Res> get owner {
-
+  
   return $GithubUserCopyWith<$Res>(_self.owner, (value) {
     return _then(_self.copyWith(owner: value));
   });

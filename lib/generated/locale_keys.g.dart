@@ -1,6 +1,8 @@
 // DO NOT EDIT. This is code generated via package:easy_localization/generate.dart
 
-abstract class LocaleKeys {
+// ignore_for_file: constant_identifier_names
+
+abstract class  LocaleKeys {
   static const app_bar_title = 'app_bar.title';
   static const app_bar = 'app_bar';
   static const button_cancel = 'button.cancel';
@@ -16,4 +18,5 @@ abstract class LocaleKeys {
   static const light = 'light';
   static const dark = 'dark';
   static const resolution_aware_img = 'resolution_aware_img';
+
 }
