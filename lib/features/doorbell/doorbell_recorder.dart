@@ -87,6 +87,7 @@ class DoorbellRecorder {
       );
       _output = await file.open(mode: FileMode.writeOnly);
       _recording = true;
+      _packetSubscription = _p2p.packets.listen(_writePacket);
 
       return file;
     } catch (_) {

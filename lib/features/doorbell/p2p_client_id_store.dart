@@ -14,7 +14,9 @@ class P2pClientIdStore {
 
   Future<String> readOrCreate() async {
     final saved = await _storage.read(key: _clientIdKey);
-    if (saved != null && saved.isNotEmpty) return saved;
+    if (saved != null && saved.isNotEmpty) {
+      return saved;
+    }
     final id = 'APK_${_uuidV4()}';
     await _storage.write(key: _clientIdKey, value: id);
     return id;

@@ -48,8 +48,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
         });
       }
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'Could not create P2P client ID: $error');
+      }
     }
   }
 
@@ -100,12 +101,16 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
     } catch (error) {
       _error = error.toString();
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) {
+        setState(() => _working = false);
+      }
     }
   }
 
   Future<void> _ensureSession() async {
-    if (_session != null) return;
+    if (_session != null) {
+      return;
+    }
     await _connectionStore.writeCredentials(
       email: _account.text,
       password: _password.text,
@@ -125,7 +130,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
   AiwitDevice? _selectedDevice() {
     final cameraId = _cameraId.text.trim();
     for (final device in _devices) {
-      if (device.cameraId == cameraId) return device;
+      if (device.cameraId == cameraId) {
+        return device;
+      }
     }
     return null;
   }
@@ -154,7 +161,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
     } catch (error) {
       _error = error.toString();
     } finally {
-      if (mounted) setState(() => _working = false);
+      if (mounted) {
+        setState(() => _working = false);
+      }
     }
   }
 
@@ -219,7 +228,8 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           else
             DropdownButtonFormField<String>(
               isExpanded: true,
-              value: _devices.any((device) => device.cameraId == _cameraId.text)
+              initialValue:
+                  _devices.any((device) => device.cameraId == _cameraId.text)
                   ? _cameraId.text
                   : _devices.first.cameraId,
               decoration: const InputDecoration(labelText: 'Camera'),
@@ -248,7 +258,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
                   )
                   .toList(growable: false),
               onChanged: (cameraId) async {
-                if (cameraId == null) return;
+                if (cameraId == null) {
+                  return;
+                }
                 setState(() => _cameraId.text = cameraId);
                 await _connectionStore.writeCameraId(cameraId);
               },

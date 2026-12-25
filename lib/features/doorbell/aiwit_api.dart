@@ -97,7 +97,9 @@ class AiwitApi {
     }
     final content = Map<String, dynamic>.from(response['content'] as Map);
     final list = content['list'];
-    if (list is! List) return const [];
+    if (list is! List) {
+      return const [];
+    }
     return list
         .whereType<Map>()
         .map(Map<String, dynamic>.from)
@@ -155,7 +157,9 @@ class AiwitApi {
       );
       final body = await utf8.decodeStream(response);
       final decoded = jsonDecode(body);
-      if (decoded is! Map) throw StateError('Unexpected Aiwit response.');
+      if (decoded is! Map) {
+        throw StateError('Unexpected Aiwit response.');
+      }
       return _AiwitReply(
         response.statusCode,
         Map<String, dynamic>.from(decoded),
@@ -175,7 +179,9 @@ class AiwitApi {
       );
       final body = await utf8.decodeStream(response);
       final decoded = jsonDecode(body);
-      if (decoded is! Map) throw StateError('Unexpected Aiwit response.');
+      if (decoded is! Map) {
+        throw StateError('Unexpected Aiwit response.');
+      }
       return _AiwitReply(
         response.statusCode,
         Map<String, dynamic>.from(decoded),
@@ -246,11 +252,17 @@ class AiwitApi {
   int? _readInt(Map<String, dynamic> source, List<String> keys) {
     for (final key in keys) {
       final value = source[key];
-      if (value is int) return value;
-      if (value is num) return value.round();
+      if (value is int) {
+        return value;
+      }
+      if (value is num) {
+        return value.round();
+      }
       if (value is String) {
         final parsed = int.tryParse(value.trim());
-        if (parsed != null) return parsed;
+        if (parsed != null) {
+          return parsed;
+        }
       }
     }
     return null;

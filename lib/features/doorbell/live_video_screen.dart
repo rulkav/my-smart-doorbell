@@ -86,15 +86,21 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   }
 
   Future<void> _refreshStats() async {
-    if (!mounted || !Platform.isAndroid) return;
+    if (!mounted || !Platform.isAndroid) {
+      return;
+    }
     try {
       final stats = await _channel.invokeMapMethod<String, Object?>('stats');
       final downKbps = stats?['downKbps'];
       final upKbps = stats?['upKbps'];
       if (mounted) {
         setState(() {
-          if (downKbps is num) _downKbps = downKbps.round();
-          if (upKbps is num) _upKbps = upKbps.round();
+          if (downKbps is num) {
+            _downKbps = downKbps.round();
+          }
+          if (upKbps is num) {
+            _upKbps = upKbps.round();
+          }
         });
       }
     } on PlatformException {
@@ -103,11 +109,15 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   }
 
   Future<void> _stopStream() async {
-    if (_streamStopped) return;
+    if (_streamStopped) {
+      return;
+    }
     _streamStopped = true;
 
     try {
-      if (Platform.isAndroid) await _channel.invokeMethod<void>('stop');
+      if (Platform.isAndroid) {
+        await _channel.invokeMethod<void>('stop');
+      }
     } on PlatformException {
       // The route should still close and the command session should still end.
     }
@@ -120,7 +130,9 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   }
 
   Future<void> _close() async {
-    if (_isClosing) return;
+    if (_isClosing) {
+      return;
+    }
     _isClosing = true;
 
     await _stopStream();
@@ -141,12 +153,16 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   Future<void> _takeScreenshot() async {
     try {
       final path = await _channel.invokeMethod<String>('screenshot');
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(path ?? 'Screenshot saved.')));
     } on PlatformException catch (error) {
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Screenshot failed: ${error.message}')),
       );
@@ -161,24 +177,34 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
         'blocked': blocked,
       });
     } on PlatformException {
-      if (mounted) setState(() => _cameraAudioBlocked = !blocked);
+      if (mounted) {
+        setState(() => _cameraAudioBlocked = !blocked);
+      }
     }
   }
 
   Future<void> _openFullscreen() async {
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     setState(() => _showInlineVideo = false);
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _LiveVideoFullscreenScreen(recorder: widget.recorder),
       ),
     );
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     setState(() => _showInlineVideo = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_configureVideo());
+      if (mounted) {
+        unawaited(_configureVideo());
+      }
     });
   }
 
@@ -199,7 +225,9 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, result) {
-      if (didPop) return;
+      if (didPop) {
+        return;
+      }
       unawaited(_close());
     },
     child: Scaffold(
@@ -320,10 +348,14 @@ class _LiveVideoFullscreenScreenState
   }
 
   Future<void> _exit() async {
-    if (_closing) return;
+    if (_closing) {
+      return;
+    }
     _closing = true;
     await _leaveFullscreen();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _leaveFullscreen() async {
@@ -341,7 +373,9 @@ class _LiveVideoFullscreenScreenState
   Widget build(BuildContext context) => PopScope(
     canPop: false,
     onPopInvokedWithResult: (didPop, result) {
-      if (!didPop) unawaited(_exit());
+      if (!didPop) {
+        unawaited(_exit());
+      }
     },
     child: Scaffold(
       backgroundColor: Colors.black,

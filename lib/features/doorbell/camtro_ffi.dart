@@ -71,7 +71,9 @@ class CamtroFfi {
 
   Uint8List? poll(Pointer<Uint8> buffer, int capacity) {
     final length = _poll(buffer, capacity);
-    if (length == 0) return null;
+    if (length == 0) {
+      return null;
+    }
     if (length < 0) {
       throw StateError(
         'P2P packet needs ${-length} bytes; buffer has $capacity.',
