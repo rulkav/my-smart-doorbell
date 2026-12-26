@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../common/di/injector_module.dart';
+import '../../common/router.dart';
 import 'aiwit_api.dart';
+import 'doorbell_event.dart';
+import 'doorbell_events_store.dart';
 import 'doorbell_recorder.dart';
 import 'live_video_screen.dart';
 import 'p2p_client_id_store.dart';
@@ -29,6 +34,10 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
   String? _error;
   var _working = false;
   var _passwordVisible = false;
+  StreamSubscription<DoorbellEvent>? _deviceEventSubscription;
+
+  DoorbellEventsStore get _eventsStore =>
+      InjectorModule.locator<DoorbellEventsStore>();
 
   @override
   void initState() {
@@ -56,6 +65,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
 
   @override
   void dispose() {
+    _deviceEventSubscription?.cancel();
     _recorder?.stop().ignore();
     _account.dispose();
     _password.dispose();
@@ -78,6 +88,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       } else {
         await _ensureSession();
         _recorder = DoorbellRecorder();
+        _subscribeToDeviceEvents();
         _recording = await _recorder!.start(
           account: _account.text,
           clientId: _clientId.text,
@@ -85,7 +96,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           p2pConfig: _session?.p2pConfig ?? const P2pConfig.defaults(),
         );
         if (mounted) {
-          final selectedDevice = _selectedDevice();
+          final cameraId = _cameraId.text.trim();
+          final selectedDevice = _deviceFor(cameraId);
+          final sessionStart = DateTime.now();
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => LiveVideoScreen(
@@ -94,6 +107,18 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
                 batteryPercent: selectedDevice?.batteryPercent,
                 signalDbm: selectedDevice?.signalDbm,
               ),
+            ),
+          );
+          // The live screen was closed: store the capture session locally.
+          await _eventsStore.add(
+            DoorbellEvent(
+              id: DoorbellEvent.newId(),
+              cameraId: cameraId,
+              cameraName: selectedDevice?.name ?? 'Front door',
+              type: DoorbellEventType.phone,
+              startedAt: sessionStart,
+              duration: DateTime.now().difference(sessionStart),
+              videoPath: _recording?.path,
             ),
           );
         }
@@ -105,6 +130,21 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
         setState(() => _working = false);
       }
     }
+  }
+
+  /// Stores device pushes (ring presses, motion detections) that arrive
+  /// over the command socket while a capture session is active.
+  void _subscribeToDeviceEvents() {
+    _deviceEventSubscription ??= _recorder!.deviceEvents.listen(
+      _onDeviceEvent,
+    );
+  }
+
+  Future<void> _onDeviceEvent(DoorbellEvent event) async {
+    final device = _deviceFor(event.cameraId);
+    await _eventsStore.add(
+      event.copyWith(cameraName: device?.name ?? ''),
+    );
   }
 
   Future<void> _ensureSession() async {
@@ -127,8 +167,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
     }
   }
 
-  AiwitDevice? _selectedDevice() {
-    final cameraId = _cameraId.text.trim();
+  AiwitDevice? _deviceFor(String cameraId) {
     for (final device in _devices) {
       if (device.cameraId == cameraId) {
         return device;
@@ -178,6 +217,13 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           onPressed: () => context.go('/'),
         ),
         title: const Text('MySmartDoorBell'),
+        actions: [
+          IconButton(
+            tooltip: 'Event history',
+            icon: const Icon(Icons.history),
+            onPressed: () => context.push(doorbellEventsRoute),
+          ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(24),

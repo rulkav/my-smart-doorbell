@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../common/utils/utils.dart';
+import '../../features/doorbell/doorbell_events_store.dart';
 import '../../features/posts/services/services.dart';
 import '../../network/network.dart';
 import '../../network/refresh_token/dio_token_request_retrier.dart';
@@ -21,5 +22,6 @@ class InjectorModule {
     locator.registerFactory<PostsApiService>(
       () => PostsApiServiceImpl(locator()),
     );
+    locator.registerSingleton<DoorbellEventsStore>(DoorbellEventsStore());
   }
 }

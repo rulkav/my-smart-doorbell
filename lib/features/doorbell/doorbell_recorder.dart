@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 
 import 'camtro_command_client.dart';
+import 'doorbell_event.dart';
 import 'native_p2p_client.dart';
 import 'p2p_config.dart';
 
@@ -40,6 +41,10 @@ class DoorbellRecorder {
   String? get cameraId => _cameraId;
   String? get clientId => _clientId;
   Stream<Uint8List> get packets => _p2p.packets;
+
+  /// Device-initiated pushes forwarded from the command socket
+  /// (doorbell rings and motion/PIR detections).
+  Stream<DoorbellEvent> get deviceEvents => _commands.deviceEvents;
 
   Future<File> start({
     required String account,

@@ -63,3 +63,6 @@ app.*.map.json
 # Firebase IOS config
 /ios/Runner/GoogleService-Info.plist
 /ios/firebase_app_id_file.json
+
+# Aiwit app exploration dumps
+.aiwit-shots/

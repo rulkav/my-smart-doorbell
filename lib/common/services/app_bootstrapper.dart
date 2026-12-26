@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_strategy/url_strategy.dart';
 
 // import '../../firebase_options.dart';
+import '../../features/doorbell/doorbell_events_store.dart';
 import '../di/injector_module.dart';
 import '../utils/app_bloc_observer.dart';
 import '../utils/utils.dart';
@@ -20,6 +21,7 @@ class AppBootstrapper {
 
     await LocalizationService().initialize();
     await ThemeBox().initialize();
+    await InjectorModule.locator<DoorbellEventsStore>().initialize();
     await LoggerBootstrapper().setupLogger();
 
     await SystemChrome.setPreferredOrientations([

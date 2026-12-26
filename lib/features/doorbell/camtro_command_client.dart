@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import 'doorbell_event.dart';
+
 class CamtroCommandClient {
   static const _host = '8.222.190.34';
   static const _port = 8891;
@@ -16,6 +18,12 @@ class CamtroCommandClient {
   String? _clientId;
   String? _cameraId;
   Timer? _keepalive;
+  final StreamController<DoorbellEvent> _deviceEvents =
+      StreamController<DoorbellEvent>.broadcast();
+
+  /// Device-initiated pushes received over the command socket
+  /// (doorbell rings and motion/PIR detections).
+  Stream<DoorbellEvent> get deviceEvents => _deviceEvents.stream;
 
   Future<Map<String, dynamic>> send({
     required String account,
@@ -153,15 +161,44 @@ class CamtroCommandClient {
     String clientId,
     Map<String, dynamic> message,
   ) {
-    if (message['cmd'] != 'heartbeat' || !message.containsKey('sn')) {
+    final cmd = message['cmd'];
+    if (cmd == 'heartbeat') {
+      if (message.containsKey('sn')) {
+        socket.add(
+          utf8.encode(
+            jsonEncode({'cmd': 'heartbeat', 'udid': clientId, 'sn': message['sn']}),
+          ),
+        );
+        socket.flush();
+      }
       return;
     }
-    socket.add(
-      utf8.encode(
-        jsonEncode({'cmd': 'heartbeat', 'udid': clientId, 'sn': message['sn']}),
+    final type = _eventTypeForCommand(cmd);
+    if (type == null) {
+      return;
+    }
+    final peer = message['peer'];
+    final cameraId = _cameraId ?? (peer is String ? peer : null) ?? '';
+    _deviceEvents.add(
+      DoorbellEvent(
+        id: DoorbellEvent.newId(),
+        cameraId: cameraId,
+        cameraName: '',
+        type: type,
+        startedAt: DateTime.now(),
       ),
     );
-    socket.flush();
+    debugPrint('Aiwit device push: $cmd -> $type event (camera: $cameraId)');
+  }
+
+  /// Maps a command-socket push to a [DoorbellEventType], or `null` when
+  /// the command is not an event push.
+  static DoorbellEventType? _eventTypeForCommand(Object? cmd) {
+    return switch (cmd) {
+      'motion' || 'pir' => DoorbellEventType.motion,
+      'doorbell' || 'call' || 'ring' => DoorbellEventType.ring,
+      _ => null,
+    };
   }
 
   void _logResponse(String command, Map<String, dynamic> response) {

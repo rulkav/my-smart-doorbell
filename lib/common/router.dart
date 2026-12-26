@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:my_smart_door_bell/features/doorbell/doorbell_events_screen.dart';
 import 'package:my_smart_door_bell/features/doorbell/doorbell_screen.dart';
 import 'package:my_smart_door_bell/features/posts/posts.dart';
 
@@ -22,6 +23,7 @@ const String postsRoute = '/posts';
 const String pagesDynamicRoute = ':id';
 const String firstPageRoute = '/pages/1';
 const String doorbellRoute = '/doorbell';
+const String doorbellEventsRoute = '/doorbell/events';
 
 final goRouter = GoRouter(
   initialLocation: homeRoute,
@@ -31,6 +33,13 @@ final goRouter = GoRouter(
       path: doorbellRoute,
       pageBuilder: (context, state) =>
           _TransitionPage(key: state.pageKey, child: const DoorbellScreen()),
+    ),
+    GoRoute(
+      path: doorbellEventsRoute,
+      pageBuilder: (context, state) => _TransitionPage(
+        key: state.pageKey,
+        child: const DoorbellEventsScreen(),
+      ),
     ),
     GoRoute(
       path: homeRoute,
