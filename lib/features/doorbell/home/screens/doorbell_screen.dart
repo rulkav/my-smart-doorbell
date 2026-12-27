@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:my_smart_door_bell/common/di/injector_module.dart';
@@ -11,10 +12,13 @@ import 'package:my_smart_door_bell/features/doorbell/connection/services/aiwit_a
 import 'package:my_smart_door_bell/features/doorbell/connection/services/p2p_client_id_store.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/services/doorbell_events_store.dart';
+import 'package:my_smart_door_bell/features/doorbell/home/models/camera_catalog.dart';
+import 'package:my_smart_door_bell/features/doorbell/home/services/camera_selection_store.dart';
 import 'package:my_smart_door_bell/features/doorbell/home/widgets/doorbell_intro.dart';
 import 'package:my_smart_door_bell/features/doorbell/live_preview/screens/live_video_screen.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
+import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
 
 class DoorbellScreen extends StatefulWidget {
   const DoorbellScreen({super.key});
@@ -24,6 +28,7 @@ class DoorbellScreen extends StatefulWidget {
 }
 
 class _DoorbellScreenState extends State<DoorbellScreen> {
+  CameraSelection? _selection;
   final _account = TextEditingController();
   final _password = TextEditingController();
   final _clientId = TextEditingController();
@@ -34,7 +39,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
   AiwitSession? _session;
   List<AiwitDevice> _devices = const [];
   String? _error;
-  var _working = false;
+  var _working = true;
+  var _showSettings = false;
+  var _settingsRequested = false;
   var _passwordVisible = false;
   StreamSubscription<DoorbellEvent>? _deviceEventSubscription;
 
@@ -44,23 +51,52 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
   @override
   void initState() {
     super.initState();
-    _loadConnection();
+    final selectionStore = InjectorModule.locator<CameraSelectionStore>();
+    _settingsRequested = selectionStore.takeSettingsRequest();
+    final selection = selectionStore.take();
+    _selection = selection;
+    if (selection != null) {
+      _session = selection.catalog.session;
+      _devices = selection.catalog.devices;
+      _cameraId.text = selection.device.cameraId;
+    }
+    unawaited(_loadConnection());
   }
 
   Future<void> _loadConnection() async {
     try {
       final clientId = await _connectionStore.readOrCreate();
       final credentials = await _connectionStore.readCredentials();
+      final savedCameraId = await _connectionStore.readCameraId();
       if (mounted) {
         setState(() {
           _clientId.text = clientId;
           _account.text = credentials.email;
           _password.text = credentials.password;
+          if (_cameraId.text.isEmpty) {
+            _cameraId.text = savedCameraId ?? '';
+          }
         });
+        final hasConnection =
+            credentials.email.trim().isNotEmpty &&
+            credentials.password.isNotEmpty &&
+            _cameraId.text.trim().isNotEmpty;
+        if (hasConnection && !_settingsRequested) {
+          await _toggle();
+        } else {
+          setState(() {
+            _working = false;
+            _showSettings = true;
+          });
+        }
       }
     } catch (error) {
       if (mounted) {
-        setState(() => _error = 'Could not create P2P client ID: $error');
+        setState(() {
+          _working = false;
+          _showSettings = true;
+          _error = 'Could not load saved connection: $error';
+        });
       }
     }
   }
@@ -81,6 +117,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       _working = true;
       _error = null;
     });
+    var openedLiveView = false;
     try {
       if (_cameraId.text.trim().isNotEmpty) {
         await _connectionStore.writeCameraId(_cameraId.text);
@@ -98,6 +135,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           p2pConfig: _session?.p2pConfig ?? const P2pConfig.defaults(),
         );
         if (mounted) {
+          openedLiveView = true;
           final cameraId = _cameraId.text.trim();
           final selectedDevice = _deviceFor(cameraId);
           final sessionStart = DateTime.now();
@@ -126,7 +164,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
             );
           } else {
             _recording = null;
-            _error = 'The camera sent no playable video during this capture.';
+            _error = LocaleKeys.cameras_no_video.tr();
           }
         }
       }
@@ -134,7 +172,14 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       _error = error.toString();
     } finally {
       if (mounted) {
-        setState(() => _working = false);
+        if (openedLiveView && _error == null) {
+          context.pop();
+        } else {
+          setState(() {
+            _working = false;
+            _showSettings = true;
+          });
+        }
       }
     }
   }
@@ -154,10 +199,6 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
     if (_session != null) {
       return;
     }
-    await _connectionStore.writeCredentials(
-      email: _account.text,
-      password: _password.text,
-    );
     _session = await AiwitApi().signIn(
       email: _account.text,
       password: _password.text,
@@ -165,7 +206,9 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
     );
     _devices = await AiwitApi().devices(_session!);
     if (_devices.isNotEmpty && _cameraId.text.trim().isEmpty) {
-      _cameraId.text = _devices.first.cameraId;
+      if (!_devices.any((device) => device.cameraId == _cameraId.text)) {
+        _cameraId.text = _devices.first.cameraId;
+      }
       await _connectionStore.writeCameraId(_cameraId.text);
     }
   }
@@ -184,11 +227,8 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       _working = true;
       _error = null;
     });
+    var signedIn = false;
     try {
-      await _connectionStore.writeCredentials(
-        email: _account.text,
-        password: _password.text,
-      );
       _session = await AiwitApi().signIn(
         email: _account.text,
         password: _password.text,
@@ -198,14 +238,24 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       if (_devices.isEmpty) {
         throw StateError('No cameras are linked to this Aiwit account.');
       }
-      _cameraId.text = _devices.first.cameraId;
+      if (!_devices.any((device) => device.cameraId == _cameraId.text)) {
+        _cameraId.text = _devices.first.cameraId;
+      }
       await _connectionStore.writeCameraId(_cameraId.text);
+      await _connectionStore.writeCredentials(
+        email: _account.text,
+        password: _password.text,
+      );
+      signedIn = true;
     } catch (error) {
       _error = error.toString();
     } finally {
       if (mounted) {
         setState(() => _working = false);
       }
+    }
+    if (signedIn && mounted) {
+      await _toggle();
     }
   }
 
@@ -215,14 +265,24 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Back',
+          tooltip: LocaleKeys.cameras_back.tr(),
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.go('/'),
+          onPressed: () => context.canPop() ? context.pop() : context.go('/'),
         ),
-        title: const Text('MySmartDoorBell'),
+        title: Text(_selection?.device.name ?? 'MySmartDoorBell'),
         actions: [
+          if (_selection != null)
+            IconButton(
+              tooltip: LocaleKeys.cameras_settings.tr(),
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () {
+                InjectorModule.locator<CameraSelectionStore>()
+                    .requestSettings();
+                context.push(doorbellRoute);
+              },
+            ),
           IconButton(
-            tooltip: 'Event history',
+            tooltip: LocaleKeys.cameras_history.tr(),
             icon: const Icon(Icons.history),
             onPressed: () => context.push(doorbellEventsRoute),
           ),
@@ -231,122 +291,139 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const DoorbellIntro(),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _account,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(labelText: 'Account email'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _password,
-            obscureText: !_passwordVisible,
-            enableSuggestions: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'Aiwit password',
-              suffixIcon: IconButton(
-                tooltip: _passwordVisible ? 'Hide password' : 'Show password',
-                onPressed: () =>
-                    setState(() => _passwordVisible = !_passwordVisible),
-                icon: Icon(
-                  _passwordVisible ? Icons.visibility_off : Icons.visibility,
+          if (_selection != null && !_showSettings) ...[
+            Text(
+              LocaleKeys.cameras_controls.tr(),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 18),
+          ],
+          if (_showSettings) ...[
+            const DoorbellIntro(),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _account,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(
+                labelText: LocaleKeys.cameras_account_email.tr(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _password,
+              obscureText: !_passwordVisible,
+              enableSuggestions: false,
+              autocorrect: false,
+              decoration: InputDecoration(
+                labelText: LocaleKeys.cameras_password.tr(),
+                suffixIcon: IconButton(
+                  tooltip: _passwordVisible
+                      ? LocaleKeys.cameras_hide_password.tr()
+                      : LocaleKeys.cameras_show_password.tr(),
+                  onPressed: () =>
+                      setState(() => _passwordVisible = !_passwordVisible),
+                  icon: Icon(
+                    _passwordVisible ? Icons.visibility_off : Icons.visibility,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _clientId,
-            readOnly: true,
-            decoration: const InputDecoration(
-              labelText: 'P2P client ID',
-              helperText: 'Generated automatically for this phone',
+            const SizedBox(height: 12),
+            TextField(
+              controller: _clientId,
+              readOnly: true,
+              decoration: InputDecoration(
+                labelText: LocaleKeys.cameras_client_id.tr(),
+                helperText: LocaleKeys.cameras_client_id_help.tr(),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          if (_devices.isEmpty)
-            const Text(
-              'Camera ID will be selected automatically after successful sign-in.',
-            )
-          else
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue:
-                  _devices.any((device) => device.cameraId == _cameraId.text)
-                  ? _cameraId.text
-                  : _devices.first.cameraId,
-              decoration: const InputDecoration(labelText: 'Camera'),
-              selectedItemBuilder: (context) => _devices
-                  .map(
-                    (device) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        device.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 12),
+            if (_devices.isEmpty)
+              Text(LocaleKeys.cameras_camera_id_help.tr())
+            else
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue:
+                    _devices.any((device) => device.cameraId == _cameraId.text)
+                    ? _cameraId.text
+                    : _devices.first.cameraId,
+                decoration: InputDecoration(
+                  labelText: LocaleKeys.cameras_camera.tr(),
+                ),
+                selectedItemBuilder: (context) => _devices
+                    .map(
+                      (device) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          device.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  )
-                  .toList(growable: false),
-              items: _devices
-                  .map(
-                    (device) => DropdownMenuItem(
-                      value: device.cameraId,
-                      child: Text(
-                        '${device.name} (${device.cameraId})',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    )
+                    .toList(growable: false),
+                items: _devices
+                    .map(
+                      (device) => DropdownMenuItem(
+                        value: device.cameraId,
+                        child: Text(
+                          '${device.name} (${device.cameraId})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                  )
-                  .toList(growable: false),
-              onChanged: (cameraId) async {
-                if (cameraId == null) {
-                  return;
-                }
-                setState(() => _cameraId.text = cameraId);
-                await _connectionStore.writeCameraId(cameraId);
-              },
+                    )
+                    .toList(growable: false),
+                onChanged: (cameraId) async {
+                  if (cameraId == null) {
+                    return;
+                  }
+                  setState(() => _cameraId.text = cameraId);
+                  await _connectionStore.writeCameraId(cameraId);
+                },
+              ),
+            const SizedBox(height: 24),
+            OutlinedButton(
+              onPressed: _working ? null : _signIn,
+              child: Text(
+                _session == null
+                    ? LocaleKeys.cameras_sign_in.tr()
+                    : LocaleKeys.cameras_signed_in.tr(
+                        args: [_session!.username],
+                      ),
+              ),
             ),
-          const SizedBox(height: 24),
-          OutlinedButton(
-            onPressed: _working ? null : _signIn,
-            child: Text(
-              _session == null
-                  ? 'Sign in to Aiwit'
-                  : 'Signed in as ${_session!.username}',
-            ),
-          ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _working || _session == null || Platform.isIOS
-                ? null
-                : _toggle,
-            icon: Icon(recording ? Icons.stop : Icons.videocam),
-            label: Text(
-              _working
-                  ? 'Working…'
-                  : recording
-                  ? 'Stop live capture'
-                  : _session == null
-                  ? 'Sign in to load camera'
-                  : Platform.isIOS
-                  ? 'iOS P2P SDK required'
-                  : 'Start live capture',
-            ),
-          ),
+          ],
+          if (!_showSettings) ...[
+            const SizedBox(height: 12),
+            if (_working)
+              Center(
+                child: Column(
+                  children: [
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    Text(LocaleKeys.cameras_connecting.tr()),
+                  ],
+                ),
+              )
+            else
+              FilledButton.icon(
+                onPressed: Platform.isIOS ? null : _toggle,
+                icon: Icon(recording ? Icons.stop : Icons.videocam),
+                label: Text(
+                  Platform.isIOS
+                      ? LocaleKeys.cameras_ios_required.tr()
+                      : LocaleKeys.cameras_start_live.tr(),
+                ),
+              ),
+          ],
           if (Platform.isIOS) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Live P2P capture requires the camera vendor’s iOS VCTP2P SDK. '
-              'The current project includes only the Android library.',
-            ),
+            Text(LocaleKeys.cameras_ios_live_help.tr()),
           ],
           if (_recording != null) ...[
             const SizedBox(height: 16),
-            Text('Saved video: ${_recording!.path}'),
+            Text(LocaleKeys.cameras_saved_video.tr(args: [_recording!.path])),
           ],
           if (_error != null) ...[
             const SizedBox(height: 16),

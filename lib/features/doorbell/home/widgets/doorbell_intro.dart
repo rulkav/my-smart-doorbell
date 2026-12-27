@@ -1,17 +1,20 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
 
 class DoorbellIntro extends StatelessWidget {
   const DoorbellIntro({super.key});
 
   @override
-  Widget build(BuildContext context) => const Column(
+  Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text('Direct P2P capture', style: TextStyle(fontSize: 22)),
-      SizedBox(height: 8),
       Text(
-        'Sign in to load cameras linked to your Aiwit account. The P2P client ID is generated per device.',
+        LocaleKeys.cameras_setup_title.tr(),
+        style: const TextStyle(fontSize: 22),
       ),
+      const SizedBox(height: 8),
+      Text(LocaleKeys.cameras_setup_help.tr()),
     ],
   );
 }

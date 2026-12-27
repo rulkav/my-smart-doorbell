@@ -25,6 +25,8 @@ class P2pClientIdStore {
   Future<void> writeCameraId(String cameraId) =>
       _storage.write(key: _cameraIdKey, value: cameraId.trim());
 
+  Future<String?> readCameraId() => _storage.read(key: _cameraIdKey);
+
   Future<({String email, String password})> readCredentials() async {
     final values = await _storage.readAll(
       iOptions: const IOSOptions(

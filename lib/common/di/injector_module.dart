@@ -6,6 +6,7 @@ import 'package:get_it/get_it.dart';
 
 import '../../common/utils/utils.dart';
 import '../../features/doorbell/history/services/services.dart';
+import '../../features/doorbell/home/services/camera_selection_store.dart';
 import '../../features/posts/services/services.dart';
 import '../../network/network.dart';
 import '../../network/refresh_token/dio_token_request_retrier.dart';
@@ -23,5 +24,6 @@ class InjectorModule {
       () => PostsApiServiceImpl(locator()),
     );
     locator.registerSingleton<DoorbellEventsStore>(DoorbellEventsStore());
+    locator.registerSingleton<CameraSelectionStore>(CameraSelectionStore());
   }
 }
