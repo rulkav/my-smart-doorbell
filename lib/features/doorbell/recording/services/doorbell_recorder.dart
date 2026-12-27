@@ -1,10 +1,9 @@
 import 'dart:io';
 
+import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
+import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
+import 'package:my_smart_door_bell/features/doorbell/recording/services/camtro_command_client.dart';
 import 'package:path_provider/path_provider.dart';
-
-import 'camtro_command_client.dart';
-import 'doorbell_event.dart';
-import 'p2p_config.dart';
 
 /// Owns one live camera session. Android muxes its decoded video packets to MP4.
 class DoorbellRecorder {

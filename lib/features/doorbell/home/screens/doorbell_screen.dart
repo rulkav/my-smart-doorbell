@@ -3,16 +3,18 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-
-import '../../common/di/injector_module.dart';
-import '../../common/router.dart';
-import 'aiwit_api.dart';
-import 'doorbell_event.dart';
-import 'doorbell_events_store.dart';
-import 'doorbell_recorder.dart';
-import 'live_video_screen.dart';
-import 'p2p_client_id_store.dart';
-import 'p2p_config.dart';
+import 'package:my_smart_door_bell/common/di/injector_module.dart';
+import 'package:my_smart_door_bell/common/router.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_device.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_session.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/services/aiwit_api.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/services/p2p_client_id_store.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/services/doorbell_events_store.dart';
+import 'package:my_smart_door_bell/features/doorbell/home/widgets/doorbell_intro.dart';
+import 'package:my_smart_door_bell/features/doorbell/live_preview/screens/live_video_screen.dart';
+import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
+import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
 
 class DoorbellScreen extends StatefulWidget {
   const DoorbellScreen({super.key});
@@ -229,11 +231,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
-          const Text('Direct P2P capture', style: TextStyle(fontSize: 22)),
-          const SizedBox(height: 8),
-          const Text(
-            'Sign in to load cameras linked to your Aiwit account. The P2P client ID is generated per device.',
-          ),
+          const DoorbellIntro(),
           const SizedBox(height: 20),
           TextField(
             controller: _account,

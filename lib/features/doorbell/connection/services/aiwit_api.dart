@@ -3,36 +3,9 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-
-import 'p2p_config.dart';
-
-class AiwitSession {
-  const AiwitSession({
-    required this.id,
-    required this.username,
-    required this.clientId,
-    required this.p2pConfig,
-  });
-
-  final String id;
-  final String username;
-  final String clientId;
-  final P2pConfig p2pConfig;
-}
-
-class AiwitDevice {
-  const AiwitDevice({
-    required this.cameraId,
-    required this.name,
-    this.batteryPercent,
-    this.signalDbm,
-  });
-
-  final String cameraId;
-  final String name;
-  final int? batteryPercent;
-  final int? signalDbm;
-}
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_device.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_session.dart';
+import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
 
 /// Minimal authenticated entry point for the official Aiwit/Eken API.
 /// The returned session remains in memory only.

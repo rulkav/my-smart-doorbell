@@ -119,9 +119,7 @@ class DoorbellEvent {
       duration: durationSeconds is int
           ? Duration(seconds: durationSeconds)
           : null,
-      videoPath: videoPath is String && videoPath.isNotEmpty
-          ? videoPath
-          : null,
+      videoPath: videoPath is String && videoPath.isNotEmpty ? videoPath : null,
     );
   }
 
@@ -138,8 +136,15 @@ class DoorbellEvent {
           other.videoPath == videoPath;
 
   @override
-  int get hashCode =>
-      Object.hash(id, cameraId, cameraName, type, startedAt, duration, videoPath);
+  int get hashCode => Object.hash(
+    id,
+    cameraId,
+    cameraName,
+    type,
+    startedAt,
+    duration,
+    videoPath,
+  );
 
   @override
   String toString() =>

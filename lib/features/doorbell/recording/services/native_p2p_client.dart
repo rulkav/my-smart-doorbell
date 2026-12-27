@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-
-import 'p2p_config.dart';
+import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
 
 class NativeP2pClient {
   NativeP2pClient() {

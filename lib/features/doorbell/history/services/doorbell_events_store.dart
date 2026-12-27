@@ -1,6 +1,5 @@
 import 'package:hive_flutter/hive_flutter.dart';
-
-import 'doorbell_event.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
 
 /// Local, on-device storage of doorbell events.
 ///

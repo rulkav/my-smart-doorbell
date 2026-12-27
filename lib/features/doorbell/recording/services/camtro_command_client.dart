@@ -4,8 +4,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-
-import 'doorbell_event.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
 
 class CamtroCommandClient {
   static const _host = '8.222.190.34';

@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:my_smart_door_bell/features/doorbell/doorbell_event.dart';
-import 'package:my_smart_door_bell/features/doorbell/doorbell_events_store.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/services/doorbell_events_store.dart';
 
 DoorbellEvent _event({
   String id = 'event-1',

@@ -5,6 +5,15 @@ For unattended local ring and motion recordings, see
 saves MP4 files in a configurable folder and exposes them to the app's Events
 screen. The receiver runs independently of the phone app.
 
+The Flutter doorbell code is grouped by function in `lib/features/doorbell/`:
+`home` (entry screen), `connection` (Aiwit account and camera setup),
+`live_preview` (live video UI), `history` (events and playback), and
+`recording` (P2P capture). Each function keeps its models, screens, services,
+widgets, and Bloc code in the corresponding folders when needed. Public
+imports go through `lib/features/features.dart`, which exports
+`lib/features/doorbell/doorbell.dart`. Android's
+native camera bridge remains in `android/`.
+
 A Flutter application that acts as a remote control for the **Camtro** smart doorbell (also compatible with the Aiwit app).  The project is built using the **BLoC** pattern for state management and includes a live‑video stream, camera controls, push notifications, and multi‑environment configuration.
 
 ---

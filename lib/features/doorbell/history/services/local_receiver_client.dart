@@ -2,17 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
-import 'doorbell_event.dart';
-
-class LocalReceiverSettings {
-  const LocalReceiverSettings({required this.url, required this.token});
-
-  final String url;
-  final String token;
-
-  bool get isConfigured => url.isNotEmpty && token.isNotEmpty;
-}
+import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/models/local_receiver_settings.dart';
 
 class LocalReceiverClient {
   static const _storage = FlutterSecureStorage();

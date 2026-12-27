@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:my_smart_door_bell/features/doorbell/doorbell_events_screen.dart';
-import 'package:my_smart_door_bell/features/doorbell/doorbell_screen.dart';
-import 'package:my_smart_door_bell/features/posts/posts.dart';
+import 'package:my_smart_door_bell/features/features.dart';
 
-import 'screens/screens.dart';
-import 'widgets/widgets.dart';
+import 'package:my_smart_door_bell/common/screens/screens.dart';
+import 'package:my_smart_door_bell/common/widgets/widgets.dart';
 
 /* * * * * * * * * * * *
 *
