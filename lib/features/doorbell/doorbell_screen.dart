@@ -99,8 +99,8 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           final cameraId = _cameraId.text.trim();
           final selectedDevice = _deviceFor(cameraId);
           final sessionStart = DateTime.now();
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
+          final savedVideo = await Navigator.of(context).push<String>(
+            MaterialPageRoute<String>(
               builder: (_) => LiveVideoScreen(
                 recorder: _recorder!,
                 cameraName: selectedDevice?.name ?? 'Front door',
@@ -109,18 +109,23 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
               ),
             ),
           );
-          // The live screen was closed: store the capture session locally.
-          await _eventsStore.add(
-            DoorbellEvent(
-              id: DoorbellEvent.newId(),
-              cameraId: cameraId,
-              cameraName: selectedDevice?.name ?? 'Front door',
-              type: DoorbellEventType.phone,
-              startedAt: sessionStart,
-              duration: DateTime.now().difference(sessionStart),
-              videoPath: _recording?.path,
-            ),
-          );
+          if (savedVideo != null && await File(savedVideo).length() > 0) {
+            _recording = File(savedVideo);
+            await _eventsStore.add(
+              DoorbellEvent(
+                id: DoorbellEvent.newId(),
+                cameraId: cameraId,
+                cameraName: selectedDevice?.name ?? 'Front door',
+                type: DoorbellEventType.phone,
+                startedAt: sessionStart,
+                duration: DateTime.now().difference(sessionStart),
+                videoPath: savedVideo,
+              ),
+            );
+          } else {
+            _recording = null;
+            _error = 'The camera sent no playable video during this capture.';
+          }
         }
       }
     } catch (error) {
@@ -135,16 +140,12 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
   /// Stores device pushes (ring presses, motion detections) that arrive
   /// over the command socket while a capture session is active.
   void _subscribeToDeviceEvents() {
-    _deviceEventSubscription ??= _recorder!.deviceEvents.listen(
-      _onDeviceEvent,
-    );
+    _deviceEventSubscription ??= _recorder!.deviceEvents.listen(_onDeviceEvent);
   }
 
   Future<void> _onDeviceEvent(DoorbellEvent event) async {
     final device = _deviceFor(event.cameraId);
-    await _eventsStore.add(
-      event.copyWith(cameraName: device?.name ?? ''),
-    );
+    await _eventsStore.add(event.copyWith(cameraName: device?.name ?? ''));
   }
 
   Future<void> _ensureSession() async {
@@ -347,7 +348,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           ],
           if (_recording != null) ...[
             const SizedBox(height: 16),
-            Text('Capture: ${_recording!.path}'),
+            Text('Saved video: ${_recording!.path}'),
           ],
           if (_error != null) ...[
             const SizedBox(height: 16),

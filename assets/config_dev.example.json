@@ -1,0 +1,8 @@
+{
+  "appName": "SmartDoorbell",
+  "apiBaseUrl": "https://api.camtro.com",
+  "refreshTokenPath": "/auth/refresh",
+  "refreshTokenRequestField": "refreshToken",
+  "accessTokenResponseField": "accessToken",
+  "refreshTokenResponseField": "refreshToken"
+}

@@ -166,14 +166,18 @@ class CamtroCommandClient {
       if (message.containsKey('sn')) {
         socket.add(
           utf8.encode(
-            jsonEncode({'cmd': 'heartbeat', 'udid': clientId, 'sn': message['sn']}),
+            jsonEncode({
+              'cmd': 'heartbeat',
+              'udid': clientId,
+              'sn': message['sn'],
+            }),
           ),
         );
         socket.flush();
       }
       return;
     }
-    final type = _eventTypeForCommand(cmd);
+    final type = _eventTypeForMessage(message);
     if (type == null) {
       return;
     }
@@ -191,10 +195,17 @@ class CamtroCommandClient {
     debugPrint('Aiwit device push: $cmd -> $type event (camera: $cameraId)');
   }
 
-  /// Maps a command-socket push to a [DoorbellEventType], or `null` when
-  /// the command is not an event push.
-  static DoorbellEventType? _eventTypeForCommand(Object? cmd) {
-    return switch (cmd) {
+  /// Ring/PIR pushes arrive as preview-start or wakeup with wakeup_type.
+  static DoorbellEventType? _eventTypeForMessage(Map<String, dynamic> message) {
+    final command = message['cmd'];
+    if (command == 'preview-start' || command == 'wakeup') {
+      return switch (message['wakeup_type']?.toString().toUpperCase()) {
+        'RING' => DoorbellEventType.ring,
+        'PIR' => DoorbellEventType.motion,
+        _ => null,
+      };
+    }
+    return switch (command) {
       'motion' || 'pir' => DoorbellEventType.motion,
       'doorbell' || 'call' || 'ring' => DoorbellEventType.ring,
       _ => null,

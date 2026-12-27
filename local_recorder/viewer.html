@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="uk">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Локальні записи дзвінка</title>
+<style>
+  body{font:16px system-ui,sans-serif;max-width:850px;margin:40px auto;padding:0 18px;background:#f7f8fa;color:#18212e}
+  h1{font-size:1.7rem} form{display:flex;gap:8px;margin:20px 0} input{flex:1;min-width:0;padding:10px;border:1px solid #9aa8b7;border-radius:6px}
+  button{padding:10px 16px;border:0;border-radius:6px;background:#1659b7;color:white;cursor:pointer}
+  article{background:white;border:1px solid #d9e0e8;border-radius:8px;padding:16px;margin:10px 0}
+  small{color:#5c6976} video{display:block;width:100%;max-height:480px;margin-top:12px;background:black}
+  .error{color:#b42318}
+</style>
+<h1>Локальні записи дзвінка</h1>
+<p>Записи зберігаються на цьому комп’ютері. Введіть ключ доступу з файлу налаштувань приймача.</p>
+<form id="access"><input id="token" type="password" autocomplete="off" placeholder="Ключ доступу" required><button>Відкрити</button></form>
+<p id="status"></p><div id="events"></div>
+<script>
+const tokenInput=document.querySelector('#token');
+tokenInput.value=sessionStorage.getItem('doorbell-token')||'';
+const status=document.querySelector('#status');
+const list=document.querySelector('#events');
+let objectUrls=[];
+async function loadEvents(event){
+  event?.preventDefault();
+  objectUrls.forEach(URL.revokeObjectURL);objectUrls=[];list.replaceChildren();
+  const token=tokenInput.value.trim();sessionStorage.setItem('doorbell-token',token);
+  status.textContent='Завантаження…';status.className='';
+  try{
+    const reply=await fetch('/events',{headers:{Authorization:'Bearer '+token}});
+    if(!reply.ok)throw Error('Не вдалося завантажити події (HTTP '+reply.status+').');
+    const events=await reply.json();status.textContent=events.length?'Подій: '+events.length:'Записів поки немає.';
+    for(const item of events){
+      const card=document.createElement('article');
+      const title=document.createElement('strong');title.textContent=({ring:'Дзвінок',motion:'Рух',phone:'Тестовий запис'}[item.type]||'Подія')+' · '+(item.cameraName||item.cameraId);
+      const date=document.createElement('small');date.textContent=' · '+new Date(item.startedAt).toLocaleString();
+      card.append(title,date);
+      if(item.videoPath){
+        const button=document.createElement('button');button.textContent='Переглянути';button.style.display='block';button.style.marginTop='10px';
+        button.onclick=async()=>{
+          button.disabled=true;button.textContent='Завантаження відео…';
+          try{
+            const videoReply=await fetch(item.videoPath,{headers:{Authorization:'Bearer '+token}});
+            if(!videoReply.ok)throw Error('HTTP '+videoReply.status);
+            const url=URL.createObjectURL(await videoReply.blob());objectUrls.push(url);
+            const video=document.createElement('video');video.controls=true;video.src=url;card.append(video);button.remove();
+          }catch(error){button.disabled=false;button.textContent='Повторити перегляд';status.textContent='Помилка відео: '+error;status.className='error';}
+        };
+        card.append(button);
+      }else{
+        const missing=document.createElement('p');missing.textContent='Сигнал події отримано, але відео не вдалося зберегти.';card.append(missing);
+      }
+      list.append(card);
+    }
+  }catch(error){status.textContent=String(error);status.className='error';}
+}
+document.querySelector('#access').addEventListener('submit',loadEvents);
+if(tokenInput.value)loadEvents();
+</script>
+</html>

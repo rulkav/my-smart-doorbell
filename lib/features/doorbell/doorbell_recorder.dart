@@ -1,25 +1,18 @@
-import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:path_provider/path_provider.dart';
 
 import 'camtro_command_client.dart';
 import 'doorbell_event.dart';
-import 'native_p2p_client.dart';
 import 'p2p_config.dart';
 
-/// Owns one direct VCTP2P capture. The saved file is an encrypted packet
-/// capture; decoding it into a playable MP4 is the next pipeline stage.
+/// Owns one live camera session. Android muxes its decoded video packets to MP4.
 class DoorbellRecorder {
-  DoorbellRecorder({CamtroCommandClient? commands, NativeP2pClient? p2p})
-    : _commands = commands ?? CamtroCommandClient(),
-      _p2p = p2p ?? NativeP2pClient();
+  DoorbellRecorder({CamtroCommandClient? commands})
+    : _commands = commands ?? CamtroCommandClient();
 
   final CamtroCommandClient _commands;
-  final NativeP2pClient _p2p;
-  StreamSubscription<Uint8List>? _packetSubscription;
-  RandomAccessFile? _output;
+  File? _recordingFile;
   String? _cameraId;
   String? _account;
   String? _clientId;
@@ -40,7 +33,7 @@ class DoorbellRecorder {
   bool get useKcp => _useKcp;
   String? get cameraId => _cameraId;
   String? get clientId => _clientId;
-  Stream<Uint8List> get packets => _p2p.packets;
+  String? get recordingPath => _recordingFile?.path;
 
   /// Device-initiated pushes forwarded from the command socket
   /// (doorbell rings and motion/PIR detections).
@@ -88,11 +81,10 @@ class DoorbellRecorder {
       final captures = Directory('${directory.path}/recordings');
       await captures.create(recursive: true);
       final file = File(
-        '${captures.path}/doorbell_${DateTime.now().millisecondsSinceEpoch}.vctp',
+        '${captures.path}/doorbell_${DateTime.now().millisecondsSinceEpoch}.mp4',
       );
-      _output = await file.open(mode: FileMode.writeOnly);
+      _recordingFile = file;
       _recording = true;
-      _packetSubscription = _p2p.packets.listen(_writePacket);
 
       return file;
     } catch (_) {
@@ -105,15 +97,7 @@ class DoorbellRecorder {
     final cameraId = _cameraId;
     final account = _account;
     final clientId = _clientId;
-    await _packetSubscription?.cancel();
-    _packetSubscription = null;
     _recording = false;
-    await _p2p.stop();
-    final output = _output;
-    _output = null;
-    if (output != null) {
-      await output.close();
-    }
     _clearSession();
     if (sendFinish && cameraId != null && account != null && clientId != null) {
       try {
@@ -129,18 +113,6 @@ class DoorbellRecorder {
     } else {
       await _commands.close();
     }
-  }
-
-  void _writePacket(Uint8List packet) {
-    final output = _output;
-    if (output == null) {
-      return;
-    }
-    final header = ByteData(8)
-      ..setUint32(0, 1, Endian.big)
-      ..setUint32(4, packet.length, Endian.big);
-    output.writeFromSync(header.buffer.asUint8List());
-    output.writeFromSync(packet);
   }
 
   String _extractPreviewKey(

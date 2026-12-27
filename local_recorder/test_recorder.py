@@ -1,0 +1,182 @@
+import json
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from Crypto.Cipher import AES
+
+from imageio_ffmpeg import get_ffmpeg_exe
+
+from recorder import CloudEventPoller, Clip, Config, EventQueue, JsonObjects, NalAssembler, event_type_from_message, mask, record_event, setup, start_viewer, unmask
+
+
+def video_packet(payload: bytes, key: bytes, kind: int = 96) -> bytes:
+    header = bytearray(12)
+    header[1] = kind
+    struct.pack_into("<I", header, 8, len(payload))
+    padded = payload + bytes((-len(payload)) % 16)
+    return bytes(header) + AES.new(key, AES.MODE_CBC, iv=key).encrypt(padded)
+
+
+class RecorderTests(unittest.TestCase):
+    def test_empty_stream_stops_early_for_retry(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Config("account", "client", {"camera": "Door"}, Path(folder), "secret")
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp.bind(("127.0.0.1", 0))
+            try:
+                clip = Clip(config, "camera", "ring", {"pk": "1234567890abcdef", "ip": "127.0.0.1", "video_port": udp.getsockname()[1]})
+                started = time.monotonic()
+                self.assertIsNone(clip.record(seconds=30, first_packet_timeout=1))
+                self.assertLess(time.monotonic() - started, 3)
+            finally:
+                udp.close()
+
+    def test_ring_capture_retries_when_camera_sends_no_video(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Config("account", "client", {"camera": "Door"}, Path(folder), "secret")
+            session = Mock()
+            session.request.return_value = {"pk": "1234567890abcdef", "ip": "127.0.0.1", "video_port": 1}
+            first = Mock()
+            first.record.return_value = None
+            first.base = Path(folder) / "first"
+            first.base.with_suffix(".json").write_text("{}")
+            second = Mock()
+            second.record.return_value = Path(folder) / "second.mp4"
+            with patch("recorder.Clip", side_effect=[first, second]):
+                record_event(session, config, "camera", "ring")
+            self.assertEqual(session.request.call_count, 6)
+            self.assertFalse(first.base.with_suffix(".json").exists())
+
+    def test_event_index_does_not_duplicate_realtime_capture(self):
+        events = EventQueue()
+        events.put_realtime(("motion", "camera"))
+        self.assertEqual(events.get_nowait(), ("motion", "camera"))
+        events.put_index(("motion", "camera"), datetime.now(timezone.utc) + timedelta(seconds=25))
+        self.assertTrue(events.empty())
+
+    def test_event_index_baseline_and_new_motion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            events = EventQueue()
+            poller = CloudEventPoller(
+                Config("account", "client", {"camera": "Door"}, Path(folder), "secret"), events)
+            old = ("camera", {"fileName": "old", "type": "pir", "time": "2026-12-27 18:00:00"})
+            motion = ("camera", {"fileName": "new", "type": "pir", "time": "2026-12-27 18:01:00"})
+            manual = ("camera", {"fileName": "manual", "type": "wifi", "time": "2026-12-27 18:02:00"})
+            poller.ingest([old])
+            self.assertTrue(events.empty())
+            poller.ingest([old, motion, manual])
+            self.assertEqual(events.get_nowait(), ("motion", "camera"))
+            poller.ingest([old, motion, manual])
+            self.assertTrue(events.empty())
+
+    def test_reconfigure_keeps_recordings_and_receiver_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "recorder.json"
+            path.write_text(json.dumps({"output_dir": "/existing/recordings", "api_token": "existing-key"}))
+            with patch("builtins.input", side_effect=["shared@example.com", "camera-2", "Door", ""]):
+                setup(path, manual=True)
+            data = json.loads(path.read_text())
+            self.assertEqual(data["account"], "shared@example.com")
+            self.assertEqual(data["cameras"], {"camera-2": "Door"})
+            self.assertEqual(data["output_dir"], "/existing/recordings")
+            self.assertEqual(data["api_token"], "existing-key")
+
+    def test_vendor_wakeup_event_mapping(self):
+        self.assertEqual(event_type_from_message({"cmd": "preview-start", "wakeup_type": "RING"}), "ring")
+        self.assertEqual(event_type_from_message({"cmd": "wakeup", "wakeup_type": "PIR"}), "motion")
+        self.assertIsNone(event_type_from_message({"cmd": "wakeup", "wakeup_type": "WIFI"}))
+        events = EventQueue()
+        events.put(("ring", "camera"))
+        events.put(("ring", "camera"))
+        self.assertEqual(events.qsize(), 1)
+
+    def test_camera_packets_become_playable_mp4(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            raw = directory / "sample.h264"
+            subprocess.run([
+                get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc=size=160x90:rate=15", "-t", "1",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-f", "h264", str(raw),
+            ], check=True)
+            data = raw.read_bytes()
+            units = [unit for unit in data.replace(b"\x00\x00\x00\x01", b"\x00\x00\x01").split(b"\x00\x00\x01") if unit]
+            key = b"1234567890abcdef"
+            packets = [mask(video_packet(unit, key)) for unit in units]
+            udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            udp.bind(("127.0.0.1", 0))
+            udp.settimeout(2)
+            def relay():
+                try:
+                    _, address = udp.recvfrom(2048)
+                    for packet in packets:
+                        udp.sendto(packet, address)
+                finally:
+                    udp.close()
+            worker = threading.Thread(target=relay)
+            worker.start()
+            config = Config("account", "client", {"camera": "Door"}, directory, "secret")
+            clip = Clip(config, "camera", "ring", {"pk": key.decode(), "ip": "127.0.0.1", "video_port": udp.getsockname()[1]})
+            output = clip.record(seconds=1)
+            worker.join(timeout=2)
+            self.assertIsNotNone(output)
+            self.assertTrue(output.exists())
+            self.assertGreater(output.stat().st_size, 1000)
+
+    def test_adjacent_and_split_command_objects(self):
+        reader = JsonObjects()
+        self.assertEqual(reader.feed(b'{"cmd":"ring"}{"cmd":"mot'), [{"cmd": "ring"}])
+        self.assertEqual(reader.feed(b'ion"}'), [{"cmd": "motion"}])
+
+    def test_h264_single_fragment_and_stap_units(self):
+        key = b"1234567890abcdef"
+        assembler = NalAssembler()
+        self.assertEqual(assembler.feed(video_packet(b"\x67\x42\x00", key), key), ("h264", [b"\x67\x42\x00"]))
+        self.assertEqual(assembler.feed(video_packet(b"\x7c\x85hello", key), key), ("h264", []))
+        self.assertEqual(assembler.feed(video_packet(b"\x7c\x45world", key), key), ("h264", [b"\x65helloworld"]))
+        stap = b"\x78" + struct.pack(">H", 2) + b"\x67a" + struct.pack(">H", 2) + b"\x68b"
+        self.assertEqual(assembler.feed(video_packet(stap, key), key), ("h264", [b"\x67a", b"\x68b"]))
+
+    def test_relay_mask_round_trip(self):
+        payload = b'{"cmd":"sync","peer":"camera"}'
+        self.assertEqual(unmask(mask(payload)), payload)
+
+    def test_viewer_requires_token_and_serves_range(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            (directory / "event_1.json").write_text(json.dumps({
+                "id": "event_1", "type": "ring", "startedAt": "2026-01-01T00:00:00Z",
+                "videoPath": str(directory / "event_1.mp4"),
+            }))
+            (directory / "event_1.mp4").write_bytes(b"0123456789")
+            config = Config("account", "client", {"camera": "Door"}, directory, "secret")
+            server = start_viewer(config, "127.0.0.1", 0)
+            base = f"http://127.0.0.1:{server.server_port}"
+            try:
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(base + "/events")
+                self.assertEqual(error.exception.code, 401)
+                request = urllib.request.Request(base + "/events", headers={"Authorization": "Bearer secret"})
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(json.load(response)[0]["videoPath"], "/video/event_1")
+                request = urllib.request.Request(base + "/video/event_1", headers={"Authorization": "Bearer secret", "Range": "bytes=2-5"})
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(response.status, 206)
+                    self.assertEqual(response.read(), b"2345")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()

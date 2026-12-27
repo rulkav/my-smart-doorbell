@@ -33,6 +33,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   bool _cameraAudioBlocked = false;
   bool _talkEnabled = false;
   bool _showInlineVideo = true;
+  String? _savedRecordingPath;
   int _downKbps = 0;
   int _upKbps = 0;
 
@@ -66,6 +67,12 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
         clientId != null &&
         cameraId != null) {
       try {
+        final recordingPath = widget.recorder.recordingPath;
+        if (recordingPath != null) {
+          await _channel.invokeMethod<void>('startRecording', {
+            'path': recordingPath,
+          });
+        }
         await _channel.invokeMethod<void>('configure', {
           'key': key,
           'relayHost': relayHost,
@@ -116,6 +123,9 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
 
     try {
       if (Platform.isAndroid) {
+        _savedRecordingPath = await _channel.invokeMethod<String>(
+          'stopRecording',
+        );
         await _channel.invokeMethod<void>('stop');
       }
     } on PlatformException {
@@ -137,7 +147,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
 
     await _stopStream();
     if (mounted) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(_savedRecordingPath);
     }
   }
 
@@ -236,46 +246,46 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxHeight < 760;
-            return Column(
-              children: [
-                Padding(
-                  padding: EdgeInsets.fromLTRB(16, compact ? 10 : 16, 16, 0),
-                  child: _LiveHeader(
-                    cameraName: widget.cameraName,
-                    batteryPercent: widget.batteryPercent,
-                    signalDbm: widget.signalDbm,
-                    downKbps: _downKbps,
-                    upKbps: _upKbps,
-                    onBack: _isClosing ? null : _close,
-                    compact: compact,
-                  ),
-                ),
-                SizedBox(height: compact ? 12 : 28),
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: _showInlineVideo
-                      ? const AndroidView(viewType: 'smart_doorbell/live_video')
-                      : const ColoredBox(color: Colors.black),
-                ),
-                SizedBox(height: compact ? 16 : 28),
-                Expanded(
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: _LiveControls(
-                        cameraAudioBlocked: _cameraAudioBlocked,
-                        talkEnabled: _talkEnabled,
-                        compact: compact,
-                        onScreenshot: _takeScreenshot,
-                        onAudioBlock: _toggleCameraAudio,
-                        onFullscreen: _openFullscreen,
-                        onTalk: _toggleTalk,
-                      ),
+            return SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(16, compact ? 10 : 16, 16, 0),
+                    child: _LiveHeader(
+                      cameraName: widget.cameraName,
+                      batteryPercent: widget.batteryPercent,
+                      signalDbm: widget.signalDbm,
+                      downKbps: _downKbps,
+                      upKbps: _upKbps,
+                      onBack: _isClosing ? null : _close,
+                      compact: compact,
                     ),
                   ),
-                ),
-              ],
+                  SizedBox(height: compact ? 12 : 28),
+                  AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: _showInlineVideo
+                        ? const AndroidView(
+                            viewType: 'smart_doorbell/live_video',
+                          )
+                        : const ColoredBox(color: Colors.black),
+                  ),
+                  SizedBox(height: compact ? 16 : 28),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: _LiveControls(
+                      cameraAudioBlocked: _cameraAudioBlocked,
+                      talkEnabled: _talkEnabled,
+                      compact: compact,
+                      onScreenshot: _takeScreenshot,
+                      onAudioBlock: _toggleCameraAudio,
+                      onFullscreen: _openFullscreen,
+                      onTalk: _toggleTalk,
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),
@@ -435,7 +445,7 @@ class _LiveHeader extends StatelessWidget {
               cameraName,
               textAlign: TextAlign.center,
               maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: Colors.white,
                 fontSize: compact ? 22 : 26,

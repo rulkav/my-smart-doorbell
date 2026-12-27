@@ -1,5 +1,10 @@
 # Smart‑Doorbell – Remote Control for Camtro Smart Doorbell
 
+For unattended local ring and motion recordings, see
+[local_recorder/README.md](local_recorder/README.md). The computer receiver
+saves MP4 files in a configurable folder and exposes them to the app's Events
+screen. The receiver runs independently of the phone app.
+
 A Flutter application that acts as a remote control for the **Camtro** smart doorbell (also compatible with the Aiwit app).  The project is built using the **BLoC** pattern for state management and includes a live‑video stream, camera controls, push notifications, and multi‑environment configuration.
 
 ---
@@ -14,6 +19,10 @@ cd my-smart-doorbell
 # Install dependencies
 flutter pub get
 
+# Add your local app config files before running the app
+cp assets/config_dev.example.json assets/config_dev.json
+cp assets/config_production.example.json assets/config_production.json
+
 # Generate localization files (JSON in `assets/i18n/`)
 sh ./scripts/generate_l10n.sh
 
@@ -27,7 +36,12 @@ sh ./scripts/generate_runner.sh
 
 ### Credentials
 
-Place `credentials_development.json` and `credentials_production.json` in the `assets/` directory.  Do **not** commit these files to Git.  Example structure:
+The app reads `assets/config_dev.json` for the `dev` flavor and
+`assets/config_production.json` for `prod`. Copy the included example files,
+then set `apiBaseUrl` to your service's actual endpoint. These two local config
+files are ignored by Git. If you already have working files on another
+computer, copy them securely instead of replacing them with the examples.
+The format is:
 
 ```json
 {
@@ -52,6 +66,18 @@ flutter run --flavor dev
 # Production build
 flutter build apk --flavor prod
 ```
+
+Keep the tracked `android/` directory when cloning or downloading this project.
+It contains the native camera bridge and MP4 recorder needed by the Android app.
+Flutter recreates local build files such as `android/local.properties` and the
+Gradle wrapper on the new computer. The Kotlin DSL Gradle files created by
+`flutter create` are not used by this project's Groovy Gradle setup.
+
+For recording ring and motion events while the app is closed, set up the
+[computer receiver](local_recorder/README.md) on the computer that will stay
+on. The receiver's account, Keychain entry, API key, and recordings are local
+machine data and are not part of the Git repository. Configure the receiver URL
+and API key again in the phone app when moving to a different computer.
 
 ---
 

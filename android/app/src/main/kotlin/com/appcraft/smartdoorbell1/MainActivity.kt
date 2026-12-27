@@ -73,6 +73,15 @@ class MainActivity : FlutterActivity() {
                         if (view == null) result.error("NO_VIDEO", "Live video view is not available.", null)
                         else view.captureFrame(result)
                     }
+                    "startRecording" -> {
+                        val path = call.argument<String>("path")
+                        if (path.isNullOrBlank()) result.error("INVALID_PATH", "Recording path is required.", null)
+                        else {
+                            LiveVideoRegistry.startRecording(path)
+                            result.success(null)
+                        }
+                    }
+                    "stopRecording" -> result.success(LiveVideoRegistry.stopRecording())
                     else -> result.notImplemented()
                 }
             }

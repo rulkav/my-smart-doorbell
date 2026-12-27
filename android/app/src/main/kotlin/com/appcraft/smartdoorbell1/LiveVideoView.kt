@@ -29,6 +29,19 @@ object LiveVideoRegistry {
     var current: LiveVideoSurface? = null
     var pendingKey: String? = null
     var pendingRelay: RelayConfig? = null
+    var recording: LiveMp4Recorder? = null
+
+    fun startRecording(path: String) {
+        if (recording?.path == path) return
+        recording?.finish()
+        recording = LiveMp4Recorder(File(path))
+    }
+
+    fun stopRecording(): String? {
+        val active = recording ?: return null
+        recording = null
+        return active.finish()
+    }
 }
 
 data class RelayConfig(
@@ -136,6 +149,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
         if (mime == null) mime = if (isH265) "video/hevc" else "video/avc"
         if ((isH265 && mime != "video/hevc") || (!isH265 && mime != "video/avc")) return
         val nal = (if (isH265) assembleH265Nal(payload) else assembleNal(payload)) ?: return
+        LiveVideoRegistry.recording?.onNal(nal, mime!!)
         queueNal(nal)
     }
 
