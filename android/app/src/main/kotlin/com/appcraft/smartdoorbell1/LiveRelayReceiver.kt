@@ -17,6 +17,7 @@ class LiveRelayReceiver(
     private val audioPort: Int,
     private val speakPort: Int,
     private val useKcp: Boolean,
+    private val onAudioPacket: (ByteArray) -> Unit,
     private val onPacket: (ByteArray) -> Unit,
 ) {
     private val running = AtomicBoolean(false)
@@ -105,6 +106,7 @@ class LiveRelayReceiver(
             val nextSocket = DatagramSocket().apply { soTimeout = 100 }
             audioSocket = nextSocket
             var lastSync = 0L
+            var audioPackets = 0
             val buffer = ByteArray(1600)
             Log.i("SmartDoorBellRelay", "start audio host=$host audioPort=$audioPort")
             while (running.get()) {
@@ -117,9 +119,14 @@ class LiveRelayReceiver(
                     val packet = DatagramPacket(buffer, buffer.size)
                     nextSocket.receive(packet)
                     if (packet.length > 0) {
-                        if (!audioBlocked.get()) {
-                            Log.v("SmartDoorBellRelay", "audio packet length=${packet.length}")
+                        val bytes = unmask(packet.data.copyOf(packet.length))
+                        if (bytes.size > 12 && (bytes[0].toInt() and 0xff) == 0x80) {
+                            audioPackets += 1
                         }
+                        if (audioPackets in 1..5 && bytes.size > 12 && (bytes[0].toInt() and 0xff) == 0x80) {
+                            Log.i("SmartDoorBellRelay", "audio packet #$audioPackets length=${bytes.size} head=${bytes.headHex()}")
+                        }
+                        if (!audioBlocked.get()) onAudioPacket(bytes)
                     }
                 } catch (_: java.net.SocketTimeoutException) {
                 } catch (error: Throwable) {

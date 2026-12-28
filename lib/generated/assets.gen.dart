@@ -27,6 +27,10 @@ class $AssetsI18nGen {
 class $AssetsImagesGen {
   const $AssetsImagesGen();
 
+  /// Directory path: assets/images/camera_cards
+  $AssetsImagesCameraCardsGen get cameraCards =>
+      const $AssetsImagesCameraCardsGen();
+
   /// File path: assets/images/ic_map.png
   AssetGenImage get icMap => const AssetGenImage('assets/images/ic_map.png');
 
@@ -34,9 +38,37 @@ class $AssetsImagesGen {
   List<AssetGenImage> get values => [icMap];
 }
 
+class $AssetsImagesCameraCardsGen {
+  const $AssetsImagesCameraCardsGen();
+
+  /// File path: assets/images/camera_cards/doorbell.png
+  AssetGenImage get doorbell =>
+      const AssetGenImage('assets/images/camera_cards/doorbell.png');
+
+  /// File path: assets/images/camera_cards/hall.png
+  AssetGenImage get hall =>
+      const AssetGenImage('assets/images/camera_cards/hall.png');
+
+  /// List of all assets
+  List<AssetGenImage> get values => [doorbell, hall];
+}
+
 abstract final class Assets {
+  static const String configDevExample = 'assets/config_dev.example.json';
+  static const String configDev = 'assets/config_dev.json';
+  static const String configProductionExample =
+      'assets/config_production.example.json';
+  static const String configProduction = 'assets/config_production.json';
   static const $AssetsI18nGen i18n = $AssetsI18nGen();
   static const $AssetsImagesGen images = $AssetsImagesGen();
+
+  /// List of all assets
+  static List<String> get values => [
+    configDevExample,
+    configDev,
+    configProductionExample,
+    configProduction,
+  ];
 }
 
 class AssetGenImage {

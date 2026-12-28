@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
 import 'package:my_smart_door_bell/features/doorbell/live_preview/widgets/live_video_widgets.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
@@ -167,9 +167,8 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(path ?? 'Screenshot saved.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(path ?? 'Screenshot saved.')));
     } on PlatformException catch (error) {
       if (!mounted) {
         return;
@@ -308,12 +307,13 @@ class _LiveVideoFullscreenScreen extends StatefulWidget {
 class _LiveVideoFullscreenScreenState
     extends State<_LiveVideoFullscreenScreen> {
   static const _channel = MethodChannel('smart_doorbell/live_video');
+  late final Future<void> _orientationReady;
   var _closing = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_enterFullscreen());
+    _orientationReady = _enterFullscreen();
     unawaited(_configureVideo());
   }
 
@@ -363,6 +363,7 @@ class _LiveVideoFullscreenScreenState
       return;
     }
     _closing = true;
+    await _orientationReady;
     await _leaveFullscreen();
     if (mounted) {
       Navigator.of(context).pop();
@@ -371,7 +372,7 @@ class _LiveVideoFullscreenScreenState
 
   Future<void> _leaveFullscreen() async {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    await SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   }
 
   @override

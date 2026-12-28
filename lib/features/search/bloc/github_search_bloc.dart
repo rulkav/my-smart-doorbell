@@ -40,7 +40,7 @@ class GithubSearchBloc extends Bloc<GithubSearchEvent, GithubSearchState> {
     try {
       final results = await githubRepository.search(searchTerm);
       emit(SearchStateSuccess(results.items));
-    } catch (e, _) {
+    } catch (e) {
       emit(SearchStateError(e.toString()));
     }
   }

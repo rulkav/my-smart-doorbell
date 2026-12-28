@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // coverage:ignore-file
-// ignore_for_file: type=lint
+// ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
 part of 'credentials_loader.dart';
@@ -9,6 +9,7 @@ part of 'credentials_loader.dart';
 // FreezedGenerator
 // **************************************************************************
 
+// GENERATED CODE - DO NOT MODIFY BY HAND
 // dart format off
 T _$identity<T>(T value) => value;
 
@@ -28,16 +29,21 @@ $CredentialsCopyWith<Credentials> get copyWith => _$CredentialsCopyWithImpl<Cred
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is Credentials&&(identical(other.appName, appName) || other.appName == appName)&&(identical(other.apiBaseUrl, apiBaseUrl) || other.apiBaseUrl == apiBaseUrl)&&(identical(other.refreshTokenPath, refreshTokenPath) || other.refreshTokenPath == refreshTokenPath)&&(identical(other.refreshTokenRequestField, refreshTokenRequestField) || other.refreshTokenRequestField == refreshTokenRequestField)&&(identical(other.accessTokenResponseField, accessTokenResponseField) || other.accessTokenResponseField == accessTokenResponseField)&&(identical(other.refreshTokenResponseField, refreshTokenResponseField) || other.refreshTokenResponseField == refreshTokenResponseField));
+  final _this = this as Credentials;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is Credentials&&(identical(other.appName, _this.appName) || other.appName == _this.appName)&&(identical(other.apiBaseUrl, _this.apiBaseUrl) || other.apiBaseUrl == _this.apiBaseUrl)&&(identical(other.refreshTokenPath, _this.refreshTokenPath) || other.refreshTokenPath == _this.refreshTokenPath)&&(identical(other.refreshTokenRequestField, _this.refreshTokenRequestField) || other.refreshTokenRequestField == _this.refreshTokenRequestField)&&(identical(other.accessTokenResponseField, _this.accessTokenResponseField) || other.accessTokenResponseField == _this.accessTokenResponseField)&&(identical(other.refreshTokenResponseField, _this.refreshTokenResponseField) || other.refreshTokenResponseField == _this.refreshTokenResponseField));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,appName,apiBaseUrl,refreshTokenPath,refreshTokenRequestField,accessTokenResponseField,refreshTokenResponseField);
+int get hashCode {
+  final _this = this as Credentials;
+  return Object.hash(runtimeType,_this.appName,_this.apiBaseUrl,_this.refreshTokenPath,_this.refreshTokenRequestField,_this.accessTokenResponseField,_this.refreshTokenResponseField);
+}
 
 @override
 String toString() {
-  return 'Credentials(appName: $appName, apiBaseUrl: $apiBaseUrl, refreshTokenPath: $refreshTokenPath, refreshTokenRequestField: $refreshTokenRequestField, accessTokenResponseField: $accessTokenResponseField, refreshTokenResponseField: $refreshTokenResponseField)';
+  final _this = this as Credentials;
+  return 'Credentials(appName: ${_this.appName}, apiBaseUrl: ${_this.apiBaseUrl}, refreshTokenPath: ${_this.refreshTokenPath}, refreshTokenRequestField: ${_this.refreshTokenRequestField}, accessTokenResponseField: ${_this.accessTokenResponseField}, refreshTokenResponseField: ${_this.refreshTokenResponseField})';
 }
 
 
@@ -66,7 +72,7 @@ class _$CredentialsCopyWithImpl<$Res>
 /// Create a copy of Credentials
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') @override $Res call({Object? appName = null,Object? apiBaseUrl = null,Object? refreshTokenPath = freezed,Object? refreshTokenRequestField = null,Object? accessTokenResponseField = null,Object? refreshTokenResponseField = null,}) {
-  return _then(_self.copyWith(
+  return _then(Credentials(
 appName: null == appName ? _self.appName : appName // ignore: cast_nullable_to_non_nullable
 as String,apiBaseUrl: null == apiBaseUrl ? _self.apiBaseUrl : apiBaseUrl // ignore: cast_nullable_to_non_nullable
 as String,refreshTokenPath: freezed == refreshTokenPath ? _self.refreshTokenPath : refreshTokenPath // ignore: cast_nullable_to_non_nullable
@@ -237,16 +243,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _Credentials&&(identical(other.appName, appName) || other.appName == appName)&&(identical(other.apiBaseUrl, apiBaseUrl) || other.apiBaseUrl == apiBaseUrl)&&(identical(other.refreshTokenPath, refreshTokenPath) || other.refreshTokenPath == refreshTokenPath)&&(identical(other.refreshTokenRequestField, refreshTokenRequestField) || other.refreshTokenRequestField == refreshTokenRequestField)&&(identical(other.accessTokenResponseField, accessTokenResponseField) || other.accessTokenResponseField == accessTokenResponseField)&&(identical(other.refreshTokenResponseField, refreshTokenResponseField) || other.refreshTokenResponseField == refreshTokenResponseField));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _Credentials&&(identical(other.appName, appName) || other.appName == appName)&&(identical(other.apiBaseUrl, apiBaseUrl) || other.apiBaseUrl == apiBaseUrl)&&(identical(other.refreshTokenPath, refreshTokenPath) || other.refreshTokenPath == refreshTokenPath)&&(identical(other.refreshTokenRequestField, refreshTokenRequestField) || other.refreshTokenRequestField == refreshTokenRequestField)&&(identical(other.accessTokenResponseField, accessTokenResponseField) || other.accessTokenResponseField == accessTokenResponseField)&&(identical(other.refreshTokenResponseField, refreshTokenResponseField) || other.refreshTokenResponseField == refreshTokenResponseField));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,appName,apiBaseUrl,refreshTokenPath,refreshTokenRequestField,accessTokenResponseField,refreshTokenResponseField);
+int get hashCode {
+    return Object.hash(runtimeType,appName,apiBaseUrl,refreshTokenPath,refreshTokenRequestField,accessTokenResponseField,refreshTokenResponseField);
+}
 
 @override
 String toString() {
-  return 'Credentials(appName: $appName, apiBaseUrl: $apiBaseUrl, refreshTokenPath: $refreshTokenPath, refreshTokenRequestField: $refreshTokenRequestField, accessTokenResponseField: $accessTokenResponseField, refreshTokenResponseField: $refreshTokenResponseField)';
+    return 'Credentials(appName: $appName, apiBaseUrl: $apiBaseUrl, refreshTokenPath: $refreshTokenPath, refreshTokenRequestField: $refreshTokenRequestField, accessTokenResponseField: $accessTokenResponseField, refreshTokenResponseField: $refreshTokenResponseField)';
 }
 
 

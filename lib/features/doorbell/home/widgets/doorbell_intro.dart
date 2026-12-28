@@ -1,5 +1,5 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
 
 class DoorbellIntro extends StatelessWidget {

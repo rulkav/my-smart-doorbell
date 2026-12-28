@@ -63,6 +63,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var cipher: Cipher? = null
+    private var audioPlayer: LiveAudioPlayer? = null
     private var mime: String? = null
     private var relay: LiveRelayReceiver? = null
     private val fragmentedNal = ByteArrayOutputStream()
@@ -103,6 +104,8 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
             return
         }
         val bytes = key.toByteArray(Charsets.UTF_8)
+        audioPlayer?.release()
+        audioPlayer = LiveAudioPlayer(bytes)
         cipher = Cipher.getInstance("AES/CBC/NoPadding").apply {
             init(Cipher.DECRYPT_MODE, SecretKeySpec(bytes, "AES"), IvParameterSpec(bytes))
         }
@@ -124,7 +127,9 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
             config.audioPort,
             config.speakPort,
             config.useKcp,
-        ) { packet -> push(packet) }.also { it.start() }
+            onAudioPacket = { packet -> audioPlayer?.onPacket(packet) },
+            onPacket = { packet -> push(packet) },
+        ).also { it.start() }
     }
 
     fun push(packet: ByteArray) {
@@ -229,6 +234,8 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     fun stop(clearConfig: Boolean = true) {
         relay?.stop()
         relay = null
+        audioPlayer?.release()
+        audioPlayer = null
         if (clearConfig) {
             LiveVideoRegistry.pendingRelay = null
             LiveVideoRegistry.pendingKey = null

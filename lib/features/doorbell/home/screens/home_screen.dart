@@ -1,7 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/common/di/injector_module.dart';
 import 'package:my_smart_door_bell/common/router.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_device.dart';
@@ -126,9 +126,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           LocaleKeys.cameras_section.tr(args: ['2']),
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
                               ),
                         ),
                       ),

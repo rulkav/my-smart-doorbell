@@ -23,17 +23,15 @@ void main() {
       THEN search is initiated
       AND proper state is emmitted''',
       setUp: () {
-        when(
-          githubRepository.search(searchEvent.text),
-        ).thenAnswer((_) => Future.value(searchResult));
+        when(githubRepository.search(searchEvent.text))
+            .thenAnswer((_) => Future.value(searchResult));
       },
       build: () => GithubSearchBloc(githubRepository: githubRepository),
       verify: (_) =>
           verify(githubRepository.search(searchEvent.text)).called(1),
-      act: (bloc) async {
-        bloc.add(searchEvent);
-        await Future.delayed(GithubSearchBloc.debounceDuration);
-      },
+      act: (bloc) => bloc.add(searchEvent),
+      wait:
+          GithubSearchBloc.debounceDuration + const Duration(milliseconds: 100),
       expect: () => [
         SearchStateLoading(),
         SearchStateSuccess(searchResult.items),
@@ -45,10 +43,9 @@ void main() {
       AND search text is empty 
       THEN initial state is emmitted''',
       build: () => GithubSearchBloc(githubRepository: githubRepository),
-      act: (bloc) async {
-        bloc.add(emptySearchEvent);
-        await Future.delayed(GithubSearchBloc.debounceDuration);
-      },
+      act: (bloc) => bloc.add(emptySearchEvent),
+      wait:
+          GithubSearchBloc.debounceDuration + const Duration(milliseconds: 100),
       expect: () => [InitialSearchState()],
     );
   });
@@ -63,10 +60,8 @@ void main() {
     },
     build: () => GithubSearchBloc(githubRepository: githubRepository),
     verify: (_) => verify(githubRepository.search(searchEvent.text)).called(1),
-    act: (bloc) async {
-      bloc.add(searchEvent);
-      await Future.delayed(GithubSearchBloc.debounceDuration);
-    },
+    act: (bloc) => bloc.add(searchEvent),
+    wait: GithubSearchBloc.debounceDuration + const Duration(milliseconds: 100),
     expect: () => [
       SearchStateLoading(),
       SearchStateError(exception.toString()),

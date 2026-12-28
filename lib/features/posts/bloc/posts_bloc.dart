@@ -63,8 +63,7 @@ class PostBloc extends Bloc<PostsEvent, PostsState> {
                 hasReachedMax: false,
               ),
             );
-    } catch (e, _) {
-      /// use exception and [stackTrace] in Firebase Crashlytics or Sentry (for Web)
+    } catch (e) {
       emit(
         state.copyWith(status: PostsStatus.failure, errorMessage: e.toString()),
       );
