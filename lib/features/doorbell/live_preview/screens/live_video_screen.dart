@@ -16,12 +16,14 @@ class LiveVideoScreen extends StatefulWidget {
     required this.cameraName,
     this.battery,
     this.signalDbm,
+    this.cameraOem,
     super.key,
   });
   final DoorbellRecorder recorder;
   final String cameraName;
   final AiwitBattery? battery;
   final int? signalDbm;
+  final String? cameraOem;
 
   @override
   State<LiveVideoScreen> createState() => _LiveVideoScreenState();
@@ -36,7 +38,12 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   bool _cameraAudioBlocked = false;
   bool _talkEnabled = false;
   bool _talkTransition = false;
-  bool _showInlineVideo = true;
+  bool _fullscreen = false;
+  bool _fullscreenTransition = false;
+  bool _showFullscreenControls = false;
+  double _zoom = 1;
+  double _zoomAtGestureStart = 1;
+  Offset _pan = Offset.zero;
   String? _savedRecordingPath;
   int _downKbps = 0;
   int _upKbps = 0;
@@ -86,9 +93,10 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
           'useKcp': widget.recorder.useKcp,
           'clientId': clientId,
           'cameraId': cameraId,
+          'cameraOem': widget.cameraOem,
         });
         await _channel.invokeMethod<void>('setAudioBlocked', {
-          'blocked': _cameraAudioBlocked,
+          'blocked': _cameraAudioBlocked || _talkEnabled,
         });
       } on PlatformException {
         // The platform view can be recreated while moving between routes.
@@ -163,6 +171,12 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     _wakelockTimer?.cancel();
     unawaited(WakelockPlus.disable());
     unawaited(_stopStream());
+    if (_fullscreen) {
+      unawaited(
+        SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+      );
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
     super.dispose();
   }
 
@@ -199,29 +213,76 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   }
 
   Future<void> _openFullscreen() async {
-    if (!mounted) {
+    if (!mounted || _fullscreen || _fullscreenTransition) {
       return;
     }
-    await _stopTalk();
-    setState(() => _showInlineVideo = false);
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) {
+    _fullscreenTransition = true;
+    setState(() => _fullscreen = true);
+    try {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    } finally {
+      _fullscreenTransition = false;
+    }
+  }
+
+  Future<void> _leaveFullscreen() async {
+    if (!_fullscreen || _fullscreenTransition) {
       return;
     }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => _LiveVideoFullscreenScreen(recorder: widget.recorder),
-      ),
-    );
-    if (!mounted) {
-      return;
-    }
-    setState(() => _showInlineVideo = true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(_configureVideo());
+    _fullscreenTransition = true;
+    try {
+      try {
+        await _channel.invokeMethod<void>('setZoom', {
+          'scale': 1.0,
+          'panX': 0.0,
+          'panY': 0.0,
+        });
+      } on PlatformException {
+        // Orientation must still recover if the video view has detached.
       }
-    });
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      if (mounted) {
+        setState(() {
+          _fullscreen = false;
+          _showFullscreenControls = false;
+          _zoom = 1;
+          _pan = Offset.zero;
+        });
+      }
+    } finally {
+      _fullscreenTransition = false;
+    }
+  }
+
+  void _updateZoom(ScaleUpdateDetails details) {
+    final nextZoom = (_zoomAtGestureStart * details.scale).clamp(1.0, 5.0);
+    if (nextZoom == 1) {
+      _pan = Offset.zero;
+    } else {
+      _pan += details.focalPointDelta;
+    }
+    _zoom = nextZoom;
+    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    unawaited(_applyZoom(pixelRatio));
+  }
+
+  Future<void> _applyZoom(double pixelRatio) async {
+    try {
+      await _channel.invokeMethod<void>('setZoom', {
+        'scale': _zoom,
+        'panX': _pan.dx * pixelRatio,
+        'panY': _pan.dy * pixelRatio,
+      });
+    } on PlatformException {
+      // Zoom is only available while the Android video view is attached.
+    }
   }
 
   Future<void> _stopTalk() async {
@@ -286,6 +347,65 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     }
   }
 
+  Widget _fullscreenControls() => Positioned(
+    left: 0,
+    right: 0,
+    bottom: 0,
+    child: IgnorePointer(
+      ignoring: !_showFullscreenControls,
+      child: AnimatedOpacity(
+        opacity: _showFullscreenControls ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: ColoredBox(
+          color: const Color(0xcc000000),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 18),
+            child: Row(
+              children: [
+                Expanded(
+                  child: LiveActionButton(
+                    icon: Icons.add_photo_alternate_outlined,
+                    label: LocaleKeys.cameras_screenshot.tr(),
+                    compact: true,
+                    onPressed: _takeScreenshot,
+                  ),
+                ),
+                Expanded(
+                  child: LiveActionButton(
+                    icon: _cameraAudioBlocked
+                        ? Icons.volume_off
+                        : Icons.volume_up,
+                    label: LocaleKeys.cameras_camera_audio.tr(),
+                    compact: true,
+                    selected: _cameraAudioBlocked,
+                    onPressed: _toggleCameraAudio,
+                  ),
+                ),
+                Expanded(
+                  child: LiveActionButton(
+                    icon: Icons.fullscreen_exit,
+                    label: LocaleKeys.cameras_fullscreen_exit.tr(),
+                    compact: true,
+                    onPressed: _leaveFullscreen,
+                  ),
+                ),
+                Expanded(
+                  child: LiveActionButton(
+                    icon: _talkEnabled ? Icons.mic : Icons.mic_none,
+                    label: LocaleKeys.cameras_microphone.tr(),
+                    compact: true,
+                    selected: _talkEnabled,
+                    onPressed: _toggleTalk,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: false,
@@ -293,176 +413,109 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
       if (didPop) {
         return;
       }
-      unawaited(_close());
+      if (_fullscreen) {
+        unawaited(_leaveFullscreen());
+      } else {
+        unawaited(_close());
+      }
     },
     child: Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
+        top: !_fullscreen,
+        bottom: !_fullscreen,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxHeight < 760;
-            return SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              child: Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(16, compact ? 10 : 16, 16, 0),
-                    child: LiveHeader(
-                      cameraName: widget.cameraName,
-                      battery: widget.battery,
-                      signalDbm: widget.signalDbm,
-                      downKbps: _downKbps,
-                      upKbps: _upKbps,
-                      onBack: _isClosing ? null : _close,
-                      compact: compact,
-                    ),
+            final videoHeight = _fullscreen
+                ? constraints.maxHeight
+                : constraints.maxWidth * 9 / 16;
+            return Stack(
+              children: [
+                SingleChildScrollView(
+                  physics: _fullscreen
+                      ? const NeverScrollableScrollPhysics()
+                      : const ClampingScrollPhysics(),
+                  child: Column(
+                    children: [
+                      Offstage(
+                        offstage: _fullscreen,
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            compact ? 10 : 16,
+                            16,
+                            0,
+                          ),
+                          child: LiveHeader(
+                            cameraName: widget.cameraName,
+                            battery: widget.battery,
+                            signalDbm: widget.signalDbm,
+                            downKbps: _downKbps,
+                            upKbps: _upKbps,
+                            onBack: _isClosing ? null : _close,
+                            compact: compact,
+                          ),
+                        ),
+                      ),
+                      Offstage(
+                        offstage: _fullscreen,
+                        child: SizedBox(height: compact ? 12 : 28),
+                      ),
+                      SizedBox(
+                        width: constraints.maxWidth,
+                        height: videoHeight,
+                        child: Stack(
+                          children: [
+                            const Positioned.fill(
+                              child: AndroidView(
+                                viewType: 'smart_doorbell/live_video',
+                              ),
+                            ),
+                            Positioned.fill(
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _fullscreen
+                                    ? () => setState(
+                                        () => _showFullscreenControls =
+                                            !_showFullscreenControls,
+                                      )
+                                    : null,
+                                onScaleStart: (_) =>
+                                    _zoomAtGestureStart = _zoom,
+                                onScaleUpdate: _updateZoom,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Offstage(
+                        offstage: _fullscreen,
+                        child: SizedBox(height: compact ? 16 : 28),
+                      ),
+                      Offstage(
+                        offstage: _fullscreen,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: LiveControls(
+                            cameraAudioBlocked: _cameraAudioBlocked,
+                            talkEnabled: _talkEnabled,
+                            compact: compact,
+                            onScreenshot: _takeScreenshot,
+                            onAudioBlock: _toggleCameraAudio,
+                            onFullscreen: _openFullscreen,
+                            onTalk: _toggleTalk,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  SizedBox(height: compact ? 12 : 28),
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: _showInlineVideo
-                        ? const AndroidView(
-                            viewType: 'smart_doorbell/live_video',
-                          )
-                        : const ColoredBox(color: Colors.black),
-                  ),
-                  SizedBox(height: compact ? 16 : 28),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: LiveControls(
-                      cameraAudioBlocked: _cameraAudioBlocked,
-                      talkEnabled: _talkEnabled,
-                      compact: compact,
-                      onScreenshot: _takeScreenshot,
-                      onAudioBlock: _toggleCameraAudio,
-                      onFullscreen: _openFullscreen,
-                      onTalk: _toggleTalk,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+                if (_fullscreen) _fullscreenControls(),
+              ],
             );
           },
         ),
-      ),
-    ),
-  );
-}
-
-class _LiveVideoFullscreenScreen extends StatefulWidget {
-  const _LiveVideoFullscreenScreen({required this.recorder});
-
-  final DoorbellRecorder recorder;
-
-  @override
-  State<_LiveVideoFullscreenScreen> createState() =>
-      _LiveVideoFullscreenScreenState();
-}
-
-class _LiveVideoFullscreenScreenState
-    extends State<_LiveVideoFullscreenScreen> {
-  static const _channel = MethodChannel('smart_doorbell/live_video');
-  late final Future<void> _orientationReady;
-  var _closing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _orientationReady = _enterFullscreen();
-    unawaited(_configureVideo());
-  }
-
-  Future<void> _enterFullscreen() async {
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  }
-
-  Future<void> _configureVideo() async {
-    final key = widget.recorder.previewKey;
-    final relayHost = widget.recorder.relayHost;
-    final videoPort = widget.recorder.videoPort;
-    final audioPort = widget.recorder.audioPort;
-    final speakPort = widget.recorder.speakPort;
-    final clientId = widget.recorder.clientId;
-    final cameraId = widget.recorder.cameraId;
-    if (Platform.isAndroid &&
-        key != null &&
-        relayHost != null &&
-        videoPort != null &&
-        audioPort != null &&
-        speakPort != null &&
-        clientId != null &&
-        cameraId != null) {
-      try {
-        await _channel.invokeMethod<void>('configure', {
-          'key': key,
-          'relayHost': relayHost,
-          'videoPort': videoPort,
-          'audioPort': audioPort,
-          'speakPort': speakPort,
-          'useKcp': widget.recorder.useKcp,
-          'clientId': clientId,
-          'cameraId': cameraId,
-        });
-      } on PlatformException {
-        // Fullscreen should remain dismissible even if video setup is delayed.
-      }
-    }
-  }
-
-  Future<void> _exit() async {
-    if (_closing) {
-      return;
-    }
-    _closing = true;
-    await _orientationReady;
-    await _leaveFullscreen();
-    if (mounted) {
-      Navigator.of(context).pop();
-    }
-  }
-
-  Future<void> _leaveFullscreen() async {
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  }
-
-  @override
-  void dispose() {
-    unawaited(_leaveFullscreen());
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: false,
-    onPopInvokedWithResult: (didPop, result) {
-      if (!didPop) {
-        unawaited(_exit());
-      }
-    },
-    child: Scaffold(
-      backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          const Positioned.fill(
-            child: AndroidView(viewType: 'smart_doorbell/live_video'),
-          ),
-          Positioned(
-            left: 16,
-            top: 16,
-            child: SafeArea(
-              child: LiveCircleButton(
-                icon: Icons.arrow_back_ios_new,
-                onPressed: _exit,
-                color: const Color(0xff3f63f1),
-              ),
-            ),
-          ),
-        ],
       ),
     ),
   );

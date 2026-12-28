@@ -1,18 +1,14 @@
 package com.appcraft.smartdoorbell1
 
 import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaFormat
-import android.os.Build
 import android.os.Environment
-import android.os.Handler
-import android.os.HandlerThread
-import android.view.PixelCopy
 import android.util.Log
 import android.view.Surface
-import android.view.SurfaceHolder
-import android.view.SurfaceView
+import android.view.TextureView
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
@@ -29,6 +25,8 @@ object LiveVideoRegistry {
     var current: LiveVideoSurface? = null
     var pendingKey: String? = null
     var pendingRelay: RelayConfig? = null
+    var audioBlocked = false
+    var talkRequested = false
     var recording: LiveMp4Recorder? = null
 
     fun startRecording(path: String) {
@@ -52,14 +50,15 @@ data class RelayConfig(
     val audioPort: Int,
     val speakPort: Int,
     val useKcp: Boolean,
+    val cameraOem: String?,
 )
 
 class LiveVideoViewFactory : PlatformViewFactory(StandardMessageCodec.INSTANCE) {
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView = LiveVideoSurface(context)
 }
 
-class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHolder.Callback {
-    private val view = SurfaceView(context)
+class LiveVideoSurface(private val context: Context) : PlatformView, TextureView.SurfaceTextureListener {
+    private val view = TextureView(context)
     private var codec: MediaCodec? = null
     private var surface: Surface? = null
     private var cipher: Cipher? = null
@@ -67,6 +66,8 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     private var talkback: LiveTalkback? = null
     private var mime: String? = null
     private var relay: LiveRelayReceiver? = null
+    private var activeRelayConfig: RelayConfig? = null
+    private var activeKey: String? = null
     private val fragmentedNal = ByteArrayOutputStream()
     private val receivedBytes = AtomicLong(0)
     private var lastStatsAt = System.currentTimeMillis()
@@ -77,25 +78,32 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     private var timestampUs = 0L
 
     init {
-        view.holder.setFixedSize(1920, 1080)
-        view.holder.addCallback(this)
+        view.surfaceTextureListener = this
         LiveVideoRegistry.current = this
         LiveVideoRegistry.pendingKey?.let { configure(it) }
         LiveVideoRegistry.pendingRelay?.let { startRelay(it) }
     }
 
     override fun getView() = view
-    override fun dispose() { stop(clearConfig = false); if (LiveVideoRegistry.current === this) LiveVideoRegistry.current = null }
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        surface = holder.surface
-        Log.i("SmartDoorBellVideo", "surface created")
+    override fun dispose() {
+        stop(clearConfig = false)
+        surface?.release()
+        surface = null
+        if (LiveVideoRegistry.current === this) LiveVideoRegistry.current = null
+    }
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        surface = Surface(texture)
+        Log.i("SmartDoorBellVideo", "texture available ${width}x$height")
         LiveVideoRegistry.pendingKey?.let { configure(it) }
         LiveVideoRegistry.pendingRelay?.let { startRelay(it) }
     }
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
-        surface = null
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         stop(clearConfig = false)
+        surface?.release()
+        surface = null
+        return true
     }
 
     fun configure(key: String) {
@@ -104,12 +112,14 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
             Log.w("SmartDoorBellVideo", "invalid key length=${key.toByteArray(Charsets.UTF_8).size}")
             return
         }
+        if (activeKey == key && cipher != null && audioPlayer != null) return
         val bytes = key.toByteArray(Charsets.UTF_8)
         audioPlayer?.release()
         audioPlayer = LiveAudioPlayer(bytes)
         cipher = Cipher.getInstance("AES/CBC/NoPadding").apply {
             init(Cipher.DECRYPT_MODE, SecretKeySpec(bytes, "AES"), IvParameterSpec(bytes))
         }
+        activeKey = key
         Log.i("SmartDoorBellVideo", "configured decoder key")
     }
 
@@ -119,6 +129,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
             Log.i("SmartDoorBellVideo", "relay pending surface=${surface != null} cipher=${cipher != null}")
             return
         }
+        if (relay != null && activeRelayConfig == config) return
         stopTalk()
         relay?.stop()
         relay = LiveRelayReceiver(
@@ -131,7 +142,16 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
             config.useKcp,
             onAudioPacket = { packet -> audioPlayer?.onPacket(packet) },
             onPacket = { packet -> push(packet) },
-        ).also { it.start() }
+        ).also {
+            it.start()
+            it.setAudioBlocked(LiveVideoRegistry.audioBlocked)
+        }
+        activeRelayConfig = config
+        if (LiveVideoRegistry.talkRequested) {
+            try { startTalk() } catch (error: Throwable) {
+                Log.e("SmartDoorBellAudio", "could not restore talkback", error)
+            }
+        }
     }
 
     fun push(packet: ByteArray) {
@@ -237,11 +257,16 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
         stopTalk()
         relay?.stop()
         relay = null
+        activeRelayConfig = null
         audioPlayer?.release()
         audioPlayer = null
+        cipher = null
+        activeKey = null
         if (clearConfig) {
             LiveVideoRegistry.pendingRelay = null
             LiveVideoRegistry.pendingKey = null
+            LiveVideoRegistry.talkRequested = false
+            LiveVideoRegistry.audioBlocked = false
         }
         resetDecoder()
     }
@@ -281,10 +306,24 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
         relay?.setAudioBlocked(blocked)
     }
 
+    fun setZoom(scale: Float, panX: Float, panY: Float) {
+        val boundedScale = scale.coerceIn(1f, 5f)
+        view.pivotX = view.width / 2f
+        view.pivotY = view.height / 2f
+        view.scaleX = boundedScale
+        view.scaleY = boundedScale
+        val maxX = (boundedScale - 1f) * view.width / 2f
+        val maxY = (boundedScale - 1f) * view.height / 2f
+        view.translationX = panX.coerceIn(-maxX, maxX)
+        view.translationY = panY.coerceIn(-maxY, maxY)
+    }
+
     fun startTalk() {
         if (talkback != null) return
         val activeRelay = relay ?: error("Camera relay is not connected.")
-        talkback = LiveTalkback(activeRelay::sendSpeakerFrame).also { it.start() }
+        val format = TalkbackFormat.forCamera(activeRelayConfig?.cameraOem)
+        Log.i("SmartDoorBellAudio", "talkback format ${format.mime} ${format.sampleRate}Hz")
+        talkback = LiveTalkback(format, activeRelay::sendSpeakerFrame).also { it.start() }
     }
 
     fun stopTalk() {
@@ -293,37 +332,30 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     }
 
     fun captureFrame(result: MethodChannel.Result) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            result.error("SCREENSHOT_UNSUPPORTED", "PixelCopy requires Android O or newer.", null)
-            return
-        }
         val currentSurface = surface
         if (currentSurface == null || !currentSurface.isValid || view.width <= 0 || view.height <= 0) {
             result.error("SCREENSHOT_UNAVAILABLE", "Video frame is not ready.", null)
             return
         }
-        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        val thread = HandlerThread("SmartDoorBellScreenshot").apply { start() }
-        PixelCopy.request(view, bitmap, { copyResult ->
-            try {
-                if (copyResult != PixelCopy.SUCCESS) {
-                    result.error("SCREENSHOT_FAILED", "PixelCopy failed: $copyResult", null)
-                    return@request
-                }
-                val directory = File(
-                    context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
-                    "screenshots",
-                ).apply { mkdirs() }
-                val file = File(directory, "doorbell_${System.currentTimeMillis()}.png")
-                FileOutputStream(file).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                }
-                result.success(file.absolutePath)
-            } catch (error: Throwable) {
-                result.error("SCREENSHOT_FAILED", error.message, null)
-            } finally {
-                thread.quitSafely()
+        val bitmap = view.bitmap
+        if (bitmap == null) {
+            result.error("SCREENSHOT_UNAVAILABLE", "Video frame is not ready.", null)
+            return
+        }
+        try {
+            val directory = File(
+                context.getExternalFilesDir(Environment.DIRECTORY_PICTURES),
+                "screenshots",
+            ).apply { mkdirs() }
+            val file = File(directory, "doorbell_${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { out ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
-        }, Handler(thread.looper))
+            result.success(file.absolutePath)
+        } catch (error: Throwable) {
+            result.error("SCREENSHOT_FAILED", error.message, null)
+        } finally {
+            bitmap.recycle()
+        }
     }
 }

@@ -9,8 +9,40 @@ import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
-/** Captures the phone microphone and sends AAC frames to the active relay. */
-class LiveTalkback(private val sendFrame: (ByteArray) -> Unit) {
+data class TalkbackFormat(
+    val mime: String,
+    val sampleRate: Int,
+    val frameBytes: Int,
+    val payloadType: Int,
+) {
+    companion object {
+        fun forCamera(oem: String?): TalkbackFormat {
+            val model = oem.orEmpty().lowercase(java.util.Locale.US)
+            if (model in setOf("via-db-t8w", "via-db-z8a", "via-db-z5", "via-paso_r2", "via-db-z6")) {
+                return TalkbackFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 16000, 2048, 97)
+            }
+            if (model.startsWith("eken-db-h9r")) {
+                return TalkbackFormat(MediaFormat.MIMETYPE_AUDIO_AAC, 48000, 2048, 97)
+            }
+            if (model.startsWith("eken-db-z9")) {
+                throw IllegalStateException("This camera needs a proprietary talkback codec.")
+            }
+            if (model.startsWith("via") || model in setOf(
+                "eken-z20", "eken-z26", "eken-z20s", "eken-mini01", "eken-z20l",
+                "eken-z30", "eken-mini02", "eken-z21", "eken-z22", "eken-mini01s",
+            )) {
+                return TalkbackFormat(MediaFormat.MIMETYPE_AUDIO_AMR_NB, 8000, 320, 88)
+            }
+            return TalkbackFormat(MediaFormat.MIMETYPE_AUDIO_AMR_WB, 16000, 640, 98)
+        }
+    }
+}
+
+/** Captures the phone microphone and sends camera-compatible audio frames to the relay. */
+class LiveTalkback(
+    private val format: TalkbackFormat,
+    private val sendFrame: (ByteArray, Int) -> Unit,
+) {
     private val running = AtomicBoolean(false)
     private var recorder: AudioRecord? = null
     private var encoder: MediaCodec? = null
@@ -18,7 +50,7 @@ class LiveTalkback(private val sendFrame: (ByteArray) -> Unit) {
 
     fun start() {
         if (running.get()) return
-        val sampleRate = 16000
+        val sampleRate = format.sampleRate
         val minimum = AudioRecord.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
         )
@@ -35,13 +67,17 @@ class LiveTalkback(private val sendFrame: (ByteArray) -> Unit) {
             error("Microphone could not be initialized.")
         }
         val codec = try {
-            MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
+            MediaCodec.createEncoderByType(format.mime).apply {
                 val format = MediaFormat.createAudioFormat(
-                    MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1,
+                    this@LiveTalkback.format.mime, sampleRate, 1,
                 ).apply {
-                    setInteger(MediaFormat.KEY_AAC_PROFILE, 2)
-                    setInteger(MediaFormat.KEY_BIT_RATE, 32000)
-                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 2048)
+                    if (this@LiveTalkback.format.mime == MediaFormat.MIMETYPE_AUDIO_AAC) {
+                        setInteger(MediaFormat.KEY_AAC_PROFILE, 2)
+                        setInteger(MediaFormat.KEY_BIT_RATE, 32000)
+                    } else {
+                        setInteger(MediaFormat.KEY_BIT_RATE, 12200)
+                    }
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, this@LiveTalkback.format.frameBytes)
                 }
                 configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                 start()
@@ -70,7 +106,7 @@ class LiveTalkback(private val sendFrame: (ByteArray) -> Unit) {
     }
 
     private fun encodeLoop(audio: AudioRecord, codec: MediaCodec) {
-        val pcm = ByteArray(2048) // One 1024-sample AAC-LC frame at 16 kHz.
+        val pcm = ByteArray(format.frameBytes)
         var timeUs = 0L
         var frameCount = 0
         try {
@@ -86,7 +122,7 @@ class LiveTalkback(private val sendFrame: (ByteArray) -> Unit) {
                 if (input >= 0) {
                     codec.getInputBuffer(input)?.apply { clear(); put(pcm) }
                     codec.queueInputBuffer(input, 0, pcm.size, timeUs, 0)
-                    timeUs += 64000
+                    timeUs += (pcm.size / 2) * 1000000L / format.sampleRate
                 }
                 val info = MediaCodec.BufferInfo()
                 while (running.get()) {
@@ -99,9 +135,9 @@ class LiveTalkback(private val sendFrame: (ByteArray) -> Unit) {
                             limit(info.offset + info.size)
                             get(bytes)
                         }
-                        sendFrame(bytes)
+                        sendFrame(bytes, format.payloadType)
                         frameCount += 1
-                        if (frameCount == 1) Log.i("SmartDoorBellAudio", "first microphone AAC frame sent")
+                        if (frameCount == 1) Log.i("SmartDoorBellAudio", "first microphone ${format.mime} frame sent")
                     }
                     codec.releaseOutputBuffer(output, false)
                 }

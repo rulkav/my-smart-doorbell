@@ -27,7 +27,8 @@ class LiveRelayReceiver(
     private var videoSocket: DatagramSocket? = null
     private var audioSocket: DatagramSocket? = null
     private var speakSocket: DatagramSocket? = null
-    private var speakSequence = 0
+    private var speakerAudioSocket: DatagramSocket? = null
+    private var speakSequence = 1
     private var speakTimestamp = 0
 
     fun start() {
@@ -38,6 +39,7 @@ class LiveRelayReceiver(
             startAudioSync()
         }
         if (speakPort > 0) {
+            speakerAudioSocket = DatagramSocket()
             startHeartbeat()
         }
         thread(name = "SmartDoorBellRelay", isDaemon = true) {
@@ -94,21 +96,26 @@ class LiveRelayReceiver(
             speakSocket?.close()
         } catch (_: Throwable) {
         }
+        try {
+            speakerAudioSocket?.close()
+        } catch (_: Throwable) {
+        }
         videoSocket = null
         audioSocket = null
         speakSocket = null
+        speakerAudioSocket = null
     }
 
     fun setAudioBlocked(blocked: Boolean) {
         audioBlocked.set(blocked)
     }
 
-    fun sendSpeakerFrame(frame: ByteArray) {
-        val socket = speakSocket ?: return
+    fun sendSpeakerFrame(frame: ByteArray, payloadType: Int) {
+        val socket = speakerAudioSocket ?: return
         if (!running.get() || frame.isEmpty()) return
         val packet = ByteArray(frame.size + 12)
         packet[0] = 0x80.toByte()
-        packet[1] = 0xe1.toByte() // AAC (payload 97) with the marker bit.
+        packet[1] = (0x80 or payloadType).toByte()
         packet[2] = (speakSequence ushr 8).toByte()
         packet[3] = speakSequence.toByte()
         for (index in 0..3) packet[4 + index] = (speakTimestamp ushr (index * 8)).toByte()

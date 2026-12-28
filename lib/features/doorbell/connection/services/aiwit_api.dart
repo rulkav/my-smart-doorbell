@@ -94,6 +94,7 @@ class AiwitApi {
               'signal',
               'signal_dbm',
             ]),
+            oem: device['oem']?.toString(),
           );
         })
         .where((device) => device.cameraId.isNotEmpty)

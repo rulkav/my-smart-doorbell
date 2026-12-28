@@ -66,6 +66,11 @@
     "setup_title": "Connect your camera",
     "setup_help": "Sign in to load the cameras linked to your Aiwit account. This phone's P2P ID is created automatically.",
     "microphone_denied": "Allow microphone access to talk through the camera.",
-    "talkback_failed": "Could not start two-way audio. Try reconnecting to the camera."
+    "talkback_failed": "Could not start two-way audio. Try reconnecting to the camera.",
+    "screenshot": "Screenshot",
+    "camera_audio": "Camera audio",
+    "fullscreen": "Fullscreen",
+    "fullscreen_exit": "Exit fullscreen",
+    "microphone": "Microphone"
   }
 }

@@ -146,6 +146,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
                 cameraName: selectedDevice?.name ?? 'Front door',
                 battery: selectedDevice?.battery,
                 signalDbm: selectedDevice?.signalDbm,
+                cameraOem: selectedDevice?.oem,
               ),
             ),
           );

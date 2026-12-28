@@ -6,10 +6,12 @@ class AiwitDevice {
     required this.name,
     this.battery,
     this.signalDbm,
+    this.oem,
   });
 
   final String cameraId;
   final String name;
   final AiwitBattery? battery;
   final int? signalDbm;
+  final String? oem;
 }

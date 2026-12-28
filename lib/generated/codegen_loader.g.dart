@@ -82,7 +82,12 @@ class CodegenLoader extends AssetLoader{
     "setup_title": "Підключення камери",
     "setup_help": "Увійдіть, щоб завантажити камери вашого акаунта Aiwit. P2P ID цього телефона створюється автоматично.",
     "microphone_denied": "Дозвольте доступ до мікрофона, щоб говорити через камеру.",
-    "talkback_failed": "Не вдалося ввімкнути двосторонній звук. Спробуйте перепідключитися до камери."
+    "talkback_failed": "Не вдалося ввімкнути двосторонній звук. Спробуйте перепідключитися до камери.",
+    "screenshot": "Знімок екрана",
+    "camera_audio": "Звук камери",
+    "fullscreen": "На весь екран",
+    "fullscreen_exit": "Згорнути",
+    "microphone": "Мікрофон"
   }
 };
 static const Map<String,dynamic> _en_US = {
@@ -153,7 +158,12 @@ static const Map<String,dynamic> _en_US = {
     "setup_title": "Connect your camera",
     "setup_help": "Sign in to load the cameras linked to your Aiwit account. This phone's P2P ID is created automatically.",
     "microphone_denied": "Allow microphone access to talk through the camera.",
-    "talkback_failed": "Could not start two-way audio. Try reconnecting to the camera."
+    "talkback_failed": "Could not start two-way audio. Try reconnecting to the camera.",
+    "screenshot": "Screenshot",
+    "camera_audio": "Camera audio",
+    "fullscreen": "Fullscreen",
+    "fullscreen_exit": "Exit fullscreen",
+    "microphone": "Microphone"
   }
 };
 static const Map<String, Map<String,dynamic>> mapLocales = {"uk_UA": _uk_UA, "en_US": _en_US};

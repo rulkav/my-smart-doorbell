@@ -41,6 +41,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<Int>("audioPort") ?: 0,
                             call.argument<Int>("speakPort") ?: 0,
                             call.argument<Boolean>("useKcp") ?: false,
+                            call.argument<String>("cameraOem"),
                         )
                         LiveVideoRegistry.pendingRelay = relayConfig
                         LiveVideoRegistry.current?.startRelay(relayConfig)
@@ -54,6 +55,8 @@ class MainActivity : FlutterActivity() {
                     "stop" -> {
                         LiveVideoRegistry.pendingRelay = null
                         LiveVideoRegistry.pendingKey = null
+                        LiveVideoRegistry.talkRequested = false
+                        LiveVideoRegistry.audioBlocked = false
                         LiveVideoRegistry.current?.stop()
                         result.success(null)
                     }
@@ -66,8 +69,16 @@ class MainActivity : FlutterActivity() {
                         )
                     )
                     "setAudioBlocked" -> {
-                        LiveVideoRegistry.current?.setAudioBlocked(
-                            call.argument<Boolean>("blocked") ?: false,
+                        val blocked = call.argument<Boolean>("blocked") ?: false
+                        LiveVideoRegistry.audioBlocked = blocked
+                        LiveVideoRegistry.current?.setAudioBlocked(blocked)
+                        result.success(null)
+                    }
+                    "setZoom" -> {
+                        LiveVideoRegistry.current?.setZoom(
+                            (call.argument<Double>("scale") ?: 1.0).toFloat(),
+                            (call.argument<Double>("panX") ?: 0.0).toFloat(),
+                            (call.argument<Double>("panY") ?: 0.0).toFloat(),
                         )
                         result.success(null)
                     }
@@ -87,14 +98,17 @@ class MainActivity : FlutterActivity() {
                                 result.error("MICROPHONE_DENIED", "Microphone permission is required.", null)
                             } else {
                                 val view = LiveVideoRegistry.current
-                                if (view == null) result.error("NO_VIDEO", "Live video view is not available.", null)
-                                else { view.startTalk(); result.success(null) }
+                                LiveVideoRegistry.talkRequested = true
+                                if (view != null) view.startTalk()
+                                result.success(null)
                             }
                         } catch (error: Throwable) {
+                            LiveVideoRegistry.talkRequested = false
                             result.error("TALKBACK_FAILED", error.message, null)
                         }
                     }
                     "stopTalk" -> {
+                        LiveVideoRegistry.talkRequested = false
                         LiveVideoRegistry.current?.stopTalk()
                         result.success(null)
                     }

@@ -1,5 +1,7 @@
+import 'package:easy_localization/easy_localization.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
+import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
 
 class LiveHeader extends StatelessWidget {
   const LiveHeader({
@@ -167,7 +169,7 @@ class LiveControls extends StatelessWidget {
           Expanded(
             child: LiveActionButton(
               icon: Icons.add_photo_alternate_outlined,
-              label: 'Screenshot',
+              label: LocaleKeys.cameras_screenshot.tr(),
               compact: compact,
               onPressed: onScreenshot,
             ),
@@ -175,7 +177,7 @@ class LiveControls extends StatelessWidget {
           Expanded(
             child: LiveActionButton(
               icon: cameraAudioBlocked ? Icons.volume_off : Icons.volume_up,
-              label: 'Camera audio',
+              label: LocaleKeys.cameras_camera_audio.tr(),
               compact: compact,
               selected: cameraAudioBlocked,
               onPressed: onAudioBlock,
@@ -184,7 +186,7 @@ class LiveControls extends StatelessWidget {
           Expanded(
             child: LiveActionButton(
               icon: Icons.fullscreen,
-              label: 'Fullscreen',
+              label: LocaleKeys.cameras_fullscreen.tr(),
               compact: compact,
               onPressed: onFullscreen,
             ),

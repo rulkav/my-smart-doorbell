@@ -62,6 +62,11 @@ abstract class  LocaleKeys {
   static const cameras_setup_help = 'cameras.setup_help';
   static const cameras_microphone_denied = 'cameras.microphone_denied';
   static const cameras_talkback_failed = 'cameras.talkback_failed';
+  static const cameras_screenshot = 'cameras.screenshot';
+  static const cameras_camera_audio = 'cameras.camera_audio';
+  static const cameras_fullscreen = 'cameras.fullscreen';
+  static const cameras_fullscreen_exit = 'cameras.fullscreen_exit';
+  static const cameras_microphone = 'cameras.microphone';
   static const cameras = 'cameras';
 
 }
