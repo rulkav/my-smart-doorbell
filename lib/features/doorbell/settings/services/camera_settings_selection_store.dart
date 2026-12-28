@@ -1,10 +1,15 @@
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_device.dart';
 
 class CameraSettingsSelection {
-  const CameraSettingsSelection({required this.device, required this.title});
+  const CameraSettingsSelection({
+    required this.device,
+    required this.title,
+    required this.folder,
+  });
 
   final AiwitDevice device;
   final String title;
+  final String folder;
 }
 
 /// Passes the selected camera to a parameterless settings page.

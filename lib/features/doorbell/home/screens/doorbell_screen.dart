@@ -270,7 +270,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.canPop() ? context.pop() : context.go('/'),
         ),
-        title: Text(_selection?.device.name ?? 'MySmartDoorBell'),
+        title: Text(_selection?.device.name ?? 'Home Cameras'),
         actions: [
           if (_selection != null)
             IconButton(

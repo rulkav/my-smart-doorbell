@@ -10,6 +10,89 @@ class LocalReceiverClient {
   static const _urlKey = 'local_receiver_url';
   static const _tokenKey = 'local_receiver_token';
   static const _cameraIdsKey = 'local_receiver_camera_ids';
+  static const _discoveryPort = 8766;
+
+  Future<LocalReceiverSettings> autoSetup({
+    required String cameraId,
+    required String cameraName,
+    required String fallbackUrl,
+  }) async {
+    final candidates = <String>[];
+    final discovered = await _discoverReceiver();
+    if (discovered != null) {
+      candidates.add(discovered);
+    }
+    if (!candidates.contains(fallbackUrl)) {
+      candidates.add(fallbackUrl);
+    }
+    Object? lastError;
+    for (final url in candidates) {
+      try {
+        final data = await _requestJson(
+          LocalReceiverSettings(url: url, token: ''),
+          'auto-setup',
+        );
+        if (data is! Map ||
+            data['apiToken'] is! String ||
+            data['cameras'] is! List) {
+          throw const FormatException('Invalid receiver setup response.');
+        }
+        final cameras = data['cameras'] as List;
+        final matches = cameras.whereType<Map>().where(
+          (camera) => camera['cameraId'] == cameraId,
+        );
+        if (matches.isEmpty) {
+          throw const FormatException(
+            'This camera is not registered on the receiver.',
+          );
+        }
+        final settings = LocalReceiverSettings(
+          cameraId: cameraId,
+          cameraName: cameraName,
+          url: url,
+          token: data['apiToken'] as String,
+          outputDir: matches.first['outputDir'] as String? ?? '',
+        );
+        await save(settings);
+        return settings;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? const FormatException('No Home Cameras receiver found.');
+  }
+
+  Future<String?> _discoverReceiver() async {
+    RawDatagramSocket? socket;
+    try {
+      socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+      socket.broadcastEnabled = true;
+      final responseReady = socket
+          .firstWhere((event) => event == RawSocketEvent.read)
+          .timeout(const Duration(seconds: 2));
+      socket.send(
+        utf8.encode('DOORBELL_DISCOVER_V1'),
+        InternetAddress('255.255.255.255'),
+        _discoveryPort,
+      );
+      await responseReady;
+      final packet = socket.receive();
+      if (packet == null) {
+        return null;
+      }
+      final response = jsonDecode(utf8.decode(packet.data));
+      if (response is! Map ||
+          response['service'] != 'home-cameras' ||
+          response['port'] is! int) {
+        return null;
+      }
+      return 'http://${packet.address.address}:${response['port']}';
+    } catch (_) {
+      return null;
+    } finally {
+      socket?.close();
+    }
+  }
 
   String _key(String cameraId, String field) =>
       'local_receiver_${cameraId}_$field';

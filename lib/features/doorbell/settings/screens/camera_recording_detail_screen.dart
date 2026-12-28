@@ -29,6 +29,7 @@ class _CameraRecordingDetailScreenState
   bool _saving = false;
   bool _showToken = false;
   bool _pairing = false;
+  bool _autoConnecting = false;
   String? _error;
   ReceiverDefaults? _defaults;
 
@@ -74,7 +75,9 @@ class _CameraRecordingDetailScreenState
       _defaults = defaults;
       _url.text = saved.url.isEmpty ? defaults.url : saved.url;
       _token.text = saved.token;
-      _directory.text = directory.isEmpty ? defaults.outputDir : directory;
+      _directory.text = directory.isEmpty
+          ? defaults.directoryFor(selection.folder)
+          : directory;
       setState(() => _error = error);
     } catch (error) {
       if (mounted) {
@@ -196,6 +199,41 @@ class _CameraRecordingDetailScreenState
     }
   }
 
+  Future<void> _autoConnect() async {
+    final selection = _selection;
+    if (selection == null) {
+      return;
+    }
+    setState(() {
+      _autoConnecting = true;
+      _error = null;
+    });
+    try {
+      final settings = await _client.autoSetup(
+        cameraId: selection.device.cameraId,
+        cameraName: selection.title,
+        fallbackUrl: _defaults?.url ?? _url.text.trim(),
+      );
+      if (mounted) {
+        _url.text = settings.url;
+        _token.text = settings.token;
+        _directory.text = settings.outputDir;
+        setState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(LocaleKeys.recording_settings_paired.tr())),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _autoConnecting = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final selection = _selection;
@@ -219,12 +257,32 @@ class _CameraRecordingDetailScreenState
                     children: [
                       Text(LocaleKeys.recording_settings_server_help.tr()),
                       const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _autoConnecting ? null : _autoConnect,
+                        icon: _autoConnecting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.wifi_find),
+                        label: Text(
+                          LocaleKeys.recording_settings_auto_connect.tr(),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(LocaleKeys.recording_settings_auto_help.tr()),
+                      const SizedBox(height: 12),
                       OutlinedButton.icon(
                         onPressed: _defaults == null
                             ? null
                             : () {
                                 _url.text = _defaults!.url;
-                                _directory.text = _defaults!.outputDir;
+                                _directory.text = _defaults!.directoryFor(
+                                  selection.folder,
+                                );
                               },
                         icon: const Icon(Icons.dns_outlined),
                         label: Text(
@@ -348,7 +406,7 @@ class _CameraRecordingDetailScreenState
                         decoration: InputDecoration(
                           labelText: LocaleKeys.recording_settings_directory
                               .tr(),
-                          hintText: _defaults?.outputDir,
+                          hintText: _defaults?.directoryFor(selection.folder),
                           border: const OutlineInputBorder(),
                           helperText: LocaleKeys
                               .recording_settings_directory_help

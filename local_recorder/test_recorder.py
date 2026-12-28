@@ -232,6 +232,26 @@ class RecorderTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_lan_auto_setup_and_separate_camera_folders(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = Config("account", "client", {"door": "Front door", "hall": "Living room",
+                "other": "Garage"}, root, "secret", lan_auto_pairing=True,
+                separate_camera_dirs=True)
+            self.assertEqual(config.directory_for("door"), root / "doorbell")
+            self.assertEqual(config.directory_for("hall"), root / "living-room")
+            self.assertNotEqual(config.directory_for("other"), root)
+            server = start_viewer(config, "127.0.0.1", 0)
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/auto-setup") as response:
+                    data = json.load(response)
+                    self.assertEqual(response.headers["Cache-Control"], "no-store")
+                self.assertEqual(data["apiToken"], "secret")
+                self.assertEqual(len(data["cameras"]), 3)
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

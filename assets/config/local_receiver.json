@@ -1,4 +1,8 @@
 {
   "url": "http://192.168.0.197:8765",
-  "outputDir": "/srv/doorbell-recorder/recordings"
+  "recordingsRoot": "/srv/home-cameras",
+  "folders": {
+    "doorbell": "doorbell",
+    "livingRoom": "living-room"
+  }
 }

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import hmac
 import hashlib
 import json
 import logging
 import os
 import queue
+import re
 import secrets
 import shutil
 import signal
@@ -38,6 +40,8 @@ SIGN_SUFFIX = "EKDB_ni&Hb&Zt&zz^7qn9"
 XOR_KEY = b"jq_Q#`@Ui{&Nx:1HVMrvw$zKT[GX<9Wg"
 EVENT_COMMANDS = {"motion": "motion", "pir": "motion", "doorbell": "ring", "call": "ring", "ring": "ring"}
 CLIP_SECONDS = 30
+DISCOVERY_PORT = 8766
+DISCOVERY_REQUEST = b"DOORBELL_DISCOVER_V1"
 KEYCHAIN_SERVICE = "com.smartdoorbell.local-recorder.aiwit"
 
 
@@ -220,12 +224,28 @@ class Config:
     path: Path | None = None
     camera_output_dirs: dict[str, Path] = field(default_factory=dict)
     archive_dirs: list[Path] = field(default_factory=list)
+    lan_auto_pairing: bool = False
+    separate_camera_dirs: bool = False
 
     def directory_for(self, camera: str) -> Path:
-        return self.camera_output_dirs.get(camera, self.output_dir)
+        configured = self.camera_output_dirs.get(camera)
+        if configured is not None:
+            return configured
+        if not self.separate_camera_dirs:
+            return self.output_dir
+        name = self.cameras.get(camera, camera).lower()
+        if any(value in name for value in ("door", "bell", "двер", "дзвін")):
+            folder = "doorbell"
+        elif any(value in name for value in ("living", "hall", "зал")):
+            folder = "living-room"
+        else:
+            slug = re.sub(r"[^a-z0-9]+", "-", name).strip("-") or "camera"
+            folder = f"{slug}-{hashlib.sha256(camera.encode()).hexdigest()[:8]}"
+        return self.output_dir / folder
 
     def all_directories(self) -> set[Path]:
-        return {self.output_dir, *self.camera_output_dirs.values(), *self.archive_dirs}
+        return {self.output_dir, *(self.directory_for(camera) for camera in self.cameras),
+                *self.camera_output_dirs.values(), *self.archive_dirs}
 
     def set_directory(self, camera: str, directory: Path) -> None:
         if self.path is None:
@@ -261,6 +281,8 @@ class Config:
                                 for camera, directory in data.get("camera_output_dirs", {}).items()},
             archive_dirs=[Path(directory).expanduser().resolve()
                           for directory in data.get("archive_dirs", [])],
+            lan_auto_pairing=bool(data.get("lan_auto_pairing", False)),
+            separate_camera_dirs=bool(data.get("separate_camera_dirs", False)),
         )
 
 
@@ -751,6 +773,26 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
 
         def do_GET(self) -> None:
             route = urllib.parse.urlsplit(self.path).path
+            if route == "/auto-setup":
+                address = ipaddress.ip_address(self.client_address[0])
+                local_address = ipaddress.ip_address(self.connection.getsockname()[0])
+                prefix = 24 if local_address.version == 4 else 64
+                same_lan = (address.is_loopback or
+                            address in ipaddress.ip_network(f"{local_address}/{prefix}", strict=False))
+                if not config.lan_auto_pairing or not same_lan:
+                    self._reply(403, "text/plain", b"LAN auto setup is unavailable")
+                    return
+                body = json.dumps({"apiToken": token,
+                                   "cameras": [{"cameraId": camera,
+                                                "outputDir": str(config.directory_for(camera))}
+                                               for camera in config.cameras]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if route == "/pair":
                 if self.client_address[0] not in ("127.0.0.1", "::1"):
                     self._reply(403, "text/plain", b"Open this page on HomeDroid")
@@ -886,6 +928,8 @@ def setup(path: Path, manual: bool = False) -> None:
               "use_kcp": use_kcp,
               "camera_output_dirs": existing.get("camera_output_dirs", {}),
               "archive_dirs": existing.get("archive_dirs", [])}
+    config["lan_auto_pairing"] = existing.get("lan_auto_pairing", False)
+    config["separate_camera_dirs"] = existing.get("separate_camera_dirs", False)
     path.parent.mkdir(parents=True, exist_ok=True)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
         json.dump(config, file, indent=2)
@@ -915,10 +959,31 @@ def record_event(session: CommandSession, config: Config, camera: str, event_typ
             LOG.warning("Retrying %s capture after the camera returned no video", event_type)
 
 
+def serve_discovery(stop: threading.Event, viewer_port: int) -> None:
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        udp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        udp.bind(("0.0.0.0", DISCOVERY_PORT))
+        udp.settimeout(1)
+        while not stop.is_set():
+            try:
+                message, address = udp.recvfrom(128)
+            except socket.timeout:
+                continue
+            if message == DISCOVERY_REQUEST and ipaddress.ip_address(address[0]).is_private:
+                udp.sendto(json.dumps({"service": "home-cameras", "port": viewer_port}).encode(), address)
+    except OSError:
+        LOG.exception("LAN discovery is unavailable")
+    finally:
+        udp.close()
+
+
 def run(config: Config, host: str, port: int) -> None:
     events: queue.Queue[tuple[str, str]] = EventQueue()
     server = start_viewer(config, host, port, events)
     stop = threading.Event()
+    if config.lan_auto_pairing:
+        threading.Thread(target=serve_discovery, args=(stop, port), daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     consecutive_kickouts = 0

@@ -1,11 +1,11 @@
 {
-    "name": "MySmartDoorBell",
-    "short_name": "MySmartDoorBell",
+    "name": "Home Cameras",
+    "short_name": "Home Cameras",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project with BLoC state management solution",
+    "description": "Home camera monitoring and local recordings",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -109,5 +109,8 @@ abstract class LocaleKeys {
   static const recording_settings_paired = 'recording_settings.paired';
   static const recording_settings_invalid_code =
       'recording_settings.invalid_code';
+  static const recording_settings_auto_connect =
+      'recording_settings.auto_connect';
+  static const recording_settings_auto_help = 'recording_settings.auto_help';
   static const recording_settings = 'recording_settings';
 }

@@ -102,6 +102,8 @@
     "pair_code": "One-time code",
     "pair_action": "Connect receiver",
     "paired": "Receiver connected. Access key saved on this phone.",
-    "invalid_code": "Enter the 8-digit code from HomeDroid."
+    "invalid_code": "Enter the 8-digit code from HomeDroid.",
+    "auto_connect": "Find and connect Home Cameras",
+    "auto_help": "When this phone and HomeDroid are on the same Wi-Fi, one tap finds the server, fills its address and recording folder, and saves access on this phone."
   }
 }

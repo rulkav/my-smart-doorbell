@@ -50,9 +50,9 @@ class _CameraRecordingSettingsScreenState
     }
   }
 
-  void _openCamera(AiwitDevice device, String title) {
+  void _openCamera(AiwitDevice device, String title, String folder) {
     InjectorModule.locator<CameraSettingsSelectionStore>().select(
-      CameraSettingsSelection(device: device, title: title),
+      CameraSettingsSelection(device: device, title: title, folder: folder),
     );
     context.push(cameraRecordingSettingsRoute);
   }
@@ -82,21 +82,30 @@ class _CameraRecordingSettingsScreenState
                 padding: const EdgeInsets.all(16),
                 child: Text(LocaleKeys.recording_settings_intro.tr()),
               ),
-              _cameraRow(_catalog?.doorbell, LocaleKeys.cameras_doorbell.tr()),
-              _cameraRow(_catalog?.hall, LocaleKeys.cameras_hall.tr()),
+              _cameraRow(
+                _catalog?.doorbell,
+                LocaleKeys.cameras_doorbell.tr(),
+                'doorbell',
+              ),
+              _cameraRow(
+                _catalog?.hall,
+                LocaleKeys.cameras_hall.tr(),
+                'livingRoom',
+              ),
             ],
           ),
   );
 
-  Widget _cameraRow(AiwitDevice? device, String title) => ListTile(
-    leading: const Icon(Icons.videocam_outlined),
-    title: Text(title),
-    subtitle: Text(
-      device == null
-          ? LocaleKeys.cameras_not_connected.tr()
-          : LocaleKeys.recording_settings_camera_hint.tr(),
-    ),
-    trailing: device == null ? null : const Icon(Icons.chevron_right),
-    onTap: device == null ? null : () => _openCamera(device, title),
-  );
+  Widget _cameraRow(AiwitDevice? device, String title, String folder) =>
+      ListTile(
+        leading: const Icon(Icons.videocam_outlined),
+        title: Text(title),
+        subtitle: Text(
+          device == null
+              ? LocaleKeys.cameras_not_connected.tr()
+              : LocaleKeys.recording_settings_camera_hint.tr(),
+        ),
+        trailing: device == null ? null : const Icon(Icons.chevron_right),
+        onTap: device == null ? null : () => _openCamera(device, title, folder),
+      );
 }

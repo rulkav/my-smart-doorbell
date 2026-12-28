@@ -97,8 +97,9 @@ after setup before relying on unattended recording.
 
 The running receiver is managed by HomeDroid at `192.168.0.197:8765`. Its
 configuration is `/srv/doorbell-recorder/recorder.json` inside HomeDroid's
-Alpine environment. The default video folder is
-`/srv/doorbell-recorder/recordings`. The Mac launch agent has been disabled;
+Alpine environment. Recordings are under `/srv/home-cameras`, with the
+doorbell in `/srv/home-cameras/doorbell` and each additional camera in its own
+folder (for example `/srv/home-cameras/living-room`). The Mac launch agent has been disabled;
 the Flutter app and Mac do not need to be open for recording.
 
 The app's **Cameras → Recording settings** screen lists Front doorbell and
@@ -117,6 +118,12 @@ folder on the phone without rebuilding. The receiver access key is the
 `~/.config/doorbell/recorder.json` on the original Mac). The app stores that
 key on the phone using secure storage; do not put it in the tracked defaults
 file. The receiver API key is separate from the HomeDroid deployment token.
+When both phones are on the same Wi-Fi, **Find and connect Home Cameras**
+discovers HomeDroid over local UDP port 8766 and fills the receiver URL, API
+key, and this camera's folder in one action. The configured URL is tried if
+broadcast discovery is unavailable. HomeDroid enables this only for clients
+on a private LAN; set `lan_auto_pairing` to `false` in its private
+`recorder.json` to disable automatic key delivery to other LAN devices.
 
 To connect a new phone without copying the API key, open
 `http://127.0.0.1:8765/pair` in a browser **on the HomeDroid phone**. On the
