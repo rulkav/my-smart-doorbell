@@ -103,6 +103,11 @@ class _HomeScreenState extends State<HomeScreen> {
             onPressed: () => context.push(doorbellEventsRoute),
             icon: const Icon(Icons.history),
           ),
+          IconButton(
+            tooltip: LocaleKeys.recording_settings_title.tr(),
+            onPressed: () => context.push(doorbellSettingsRoute),
+            icon: const Icon(Icons.settings_outlined),
+          ),
         ],
       ),
       body: BlocBuilder<CameraCatalogCubit, CameraCatalogState>(

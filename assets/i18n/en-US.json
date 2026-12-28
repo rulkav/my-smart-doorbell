@@ -72,5 +72,17 @@
     "fullscreen": "Fullscreen",
     "fullscreen_exit": "Exit fullscreen",
     "microphone": "Microphone"
+  },
+  "recording_settings": {
+    "title": "Recording settings",
+    "intro": "Choose where each connected camera saves recordings on its local receiver. History reads from that receiver.",
+    "server_help": "Enter the receiver address, access key, and an absolute folder path on the server. Changing the folder keeps older recordings in History.",
+    "receiver_url": "Receiver URL",
+    "access_key": "Access key",
+    "directory": "Recording folder on server",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Recording settings saved",
+    "camera_hint": "Receiver and storage folder"
   }
 }

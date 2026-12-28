@@ -66,7 +66,7 @@ tail -f ~/Library/Logs/DoorbellRecorder.log
 
 Find the Mac's current LAN address with `ipconfig getifaddr en0` or
 `ipconfig getifaddr en1`, depending on the active interface. In the app,
-open **Events → Local receiver settings** and enter
+open **Cameras → Recording settings → Front doorbell** and enter
 `http://<Mac LAN address>:8765` and the `api_token` from the config file. The
 address can change when the Mac reconnects to Wi-Fi. You can also open the
 same URL in a browser and enter the key there. LAN HTTP should only be used
@@ -92,3 +92,35 @@ The Keychain entry is not included when you copy `recorder.json`.
 The receiver recognizes `wakeup_type=RING` and `wakeup_type=PIR` on the
 vendor's realtime socket. A physical ring and motion test is still needed
 after setup before relying on unattended recording.
+
+## Current HomeDroid receiver
+
+The running receiver is managed by HomeDroid at `192.168.0.197:8765`. Its
+configuration is `/srv/doorbell-recorder/recorder.json` inside HomeDroid's
+Alpine environment. The default video folder is
+`/srv/doorbell-recorder/recordings`. The Mac launch agent has been disabled;
+the Flutter app and Mac do not need to be open for recording.
+
+The app's **Cameras → Recording settings** screen lists Front doorbell and
+Living room. A connected camera can have its own receiver URL, access key and
+absolute recording folder on the receiver. The folder is a server path, not a
+phone path. The receiver checks that it can write there and saves it in
+`recorder.json`; History reads the receiver's event index. Previous folders
+remain readable after changing a camera's folder. The Living room setting
+becomes available once that camera is connected to the Aiwit account.
+
+The HomeDroid deployment token differs from the receiver API key. It is stored
+in this Mac's Keychain under service `homedroid.doorbell.deploy-token` and in a
+private HomeDroid file at
+`/data/data/dev.homedroid/files/etc/doorbell-deploy-token`. Another Mac with
+an authorized HomeDroid SSH key can add it to its own Keychain without writing
+the value to Git or displaying it in chat:
+
+```sh
+security add-generic-password -U -a doorbell-recorder \
+  -s homedroid.doorbell.deploy-token \
+  -w "$(ssh -p 8022 ruslanvolkhov@192.168.0.197 \
+    'cat /data/data/dev.homedroid/files/etc/doorbell-deploy-token')"
+```
+
+Keep the receiver API key, Aiwit password and deployment token out of commits.

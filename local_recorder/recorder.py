@@ -10,6 +10,7 @@ import logging
 import os
 import queue
 import secrets
+import shutil
 import signal
 import socket
 import ssl
@@ -21,13 +22,12 @@ import time
 import urllib.parse
 import urllib.request
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from Crypto.Cipher import AES
-from imageio_ffmpeg import get_ffmpeg_exe
 
 
 LOG = logging.getLogger("local_recorder")
@@ -39,6 +39,18 @@ XOR_KEY = b"jq_Q#`@Ui{&Nx:1HVMrvw$zKT[GX<9Wg"
 EVENT_COMMANDS = {"motion": "motion", "pir": "motion", "doorbell": "ring", "call": "ring", "ring": "ring"}
 CLIP_SECONDS = 30
 KEYCHAIN_SERVICE = "com.smartdoorbell.local-recorder.aiwit"
+
+
+def ffmpeg_executable() -> str:
+    try:
+        from imageio_ffmpeg import get_ffmpeg_exe
+
+        return get_ffmpeg_exe()
+    except (ImportError, RuntimeError):
+        binary = shutil.which("ffmpeg")
+        if binary is None:
+            raise RuntimeError("Install FFmpeg or imageio-ffmpeg to save MP4 clips")
+        return binary
 
 
 def utc_now() -> str:
@@ -205,6 +217,34 @@ class Config:
     output_dir: Path
     api_token: str
     use_kcp: bool = False
+    path: Path | None = None
+    camera_output_dirs: dict[str, Path] = field(default_factory=dict)
+    archive_dirs: list[Path] = field(default_factory=list)
+
+    def directory_for(self, camera: str) -> Path:
+        return self.camera_output_dirs.get(camera, self.output_dir)
+
+    def all_directories(self) -> set[Path]:
+        return {self.output_dir, *self.camera_output_dirs.values(), *self.archive_dirs}
+
+    def set_directory(self, camera: str, directory: Path) -> None:
+        if self.path is None:
+            raise RuntimeError("Recorder settings file is unavailable")
+        previous = self.directory_for(camera)
+        data = json.loads(self.path.read_text())
+        updated = dict(data.get("camera_output_dirs", {}))
+        updated[camera] = str(directory)
+        archives = list(data.get("archive_dirs", []))
+        if previous != directory and previous != self.output_dir and str(previous) not in archives:
+            archives.append(str(previous))
+        data["camera_output_dirs"] = updated
+        data["archive_dirs"] = archives
+        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+            json.dump(data, file, indent=2)
+        os.replace(temporary, self.path)
+        self.camera_output_dirs[camera] = directory
+        self.archive_dirs[:] = [Path(value).expanduser().resolve() for value in archives]
 
     @classmethod
     def load(cls, path: Path) -> Config:
@@ -216,6 +256,11 @@ class Config:
             output_dir=Path(data["output_dir"]).expanduser().resolve(),
             api_token=data["api_token"],
             use_kcp=bool(data.get("use_kcp", False)),
+            path=path,
+            camera_output_dirs={camera: Path(directory).expanduser().resolve()
+                                for camera, directory in data.get("camera_output_dirs", {}).items()},
+            archive_dirs=[Path(directory).expanduser().resolve()
+                          for directory in data.get("archive_dirs", [])],
         )
 
 
@@ -493,7 +538,7 @@ class Clip:
         self.assembler = NalAssembler()
         self.started_at = utc_now()
         self.stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.base = config.output_dir / f"{self.stamp}_{event_type}_{camera.replace('/', '_')}_{uuid.uuid4().hex[:8]}"
+        self.base = config.directory_for(camera) / f"{self.stamp}_{event_type}_{camera.replace('/', '_')}_{uuid.uuid4().hex[:8]}"
 
     def _sync(self, udp: socket.socket, address: tuple[str, int], source: int) -> None:
         digest = hashlib.md5((COMMAND_SECRET + self.config.client_id + "sync").encode()).hexdigest()
@@ -503,7 +548,7 @@ class Clip:
         udp.sendto(mask(json.dumps(body, separators=(",", ":")).encode()), address)
 
     def record(self, seconds: int = CLIP_SECONDS, first_packet_timeout: int | None = None) -> Path | None:
-        self.config.output_dir.mkdir(parents=True, exist_ok=True)
+        self.base.parent.mkdir(parents=True, exist_ok=True)
         raw_path = self.base.with_suffix(".raw")
         codec = None
         count = 0
@@ -569,7 +614,7 @@ class Clip:
         output = self.base.with_suffix(".mp4")
         video_seconds = (last_picture_at - first_picture_at) if first_picture_at is not None and last_picture_at is not None else 0
         frame_rate = max(1.0, min(60.0, (picture_count - 1) / video_seconds)) if video_seconds > 0 and picture_count > 1 else 15.0
-        command = [get_ffmpeg_exe(), "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts", "-r", f"{frame_rate:.3f}", "-f", codec, "-i", str(elementary), "-c:v", "copy", "-movflags", "+faststart", str(output)]
+        command = [ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts", "-r", f"{frame_rate:.3f}", "-f", codec, "-i", str(elementary), "-c:v", "copy", "-movflags", "+faststart", str(output)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)
         if result.returncode or not output.exists() or output.stat().st_size == 0:
             output.unlink(missing_ok=True)
@@ -607,8 +652,8 @@ class Clip:
 
 
 def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Queue[tuple[str, str]] | None = None) -> ThreadingHTTPServer:
-    output_dir = config.output_dir
     token = config.api_token
+    directory_lock = threading.Lock()
 
     class Handler(BaseHTTPRequestHandler):
         def _authorized(self) -> bool:
@@ -645,6 +690,38 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
             LOG.info("Received local %s trigger for %s", event_type, camera)
             self._reply(202, "application/json", b'{"queued":true}')
 
+        def do_PUT(self) -> None:
+            route = urllib.parse.urlsplit(self.path).path
+            if not route.startswith("/camera-settings/"):
+                self._reply(404, "text/plain", b"Not found")
+                return
+            if not self._authorized():
+                return
+            camera = urllib.parse.unquote(route.removeprefix("/camera-settings/"))
+            if camera not in config.cameras:
+                self._reply(404, "text/plain", b"Camera not found")
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(length))
+                raw_directory = payload["outputDir"]
+                if not isinstance(raw_directory, str) or not raw_directory.startswith("/"):
+                    raise ValueError
+                directory = Path(raw_directory).resolve()
+                directory.mkdir(parents=True, exist_ok=True)
+                probe = directory / f".doorbell-write-{uuid.uuid4().hex}"
+                with probe.open("x"):
+                    pass
+                probe.unlink()
+                with directory_lock:
+                    config.set_directory(camera, directory)
+            except (ValueError, KeyError, TypeError, OSError, RuntimeError) as error:
+                self._reply(400, "text/plain", str(error).encode())
+                return
+            self._reply(200, "application/json", json.dumps({"cameraId": camera, "outputDir": str(directory)}).encode())
+
         def do_GET(self) -> None:
             route = urllib.parse.urlsplit(self.path).path
             if route == "/":
@@ -653,11 +730,21 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
                 return
             if not self._authorized():
                 return
+            if route == "/camera-settings":
+                cameras = [{"cameraId": camera, "cameraName": name,
+                            "outputDir": str(config.directory_for(camera))}
+                           for camera, name in config.cameras.items()]
+                self._reply(200, "application/json", json.dumps(cameras).encode())
+                return
             if route == "/events":
+                selected_camera = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("cameraId", [None])[0]
                 events = []
-                for path in output_dir.glob("*.json"):
+                paths = (path for directory in config.all_directories() for path in directory.glob("*.json"))
+                for path in paths:
                     try:
                         data = json.loads(path.read_text())
+                        if selected_camera is not None and data.get("cameraId") != selected_camera:
+                            continue
                         if data.get("videoPath"):
                             data["videoPath"] = f"/video/{data['id']}"
                         events.append(data)
@@ -671,8 +758,9 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
                 if not event_id or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for ch in event_id):
                     self._reply(400, "text/plain", b"Invalid event ID")
                     return
-                path = output_dir / f"{event_id}.mp4"
-                if not path.is_file():
+                path = next((directory / f"{event_id}.mp4" for directory in config.all_directories()
+                             if (directory / f"{event_id}.mp4").is_file()), None)
+                if path is None:
                     self._reply(404, "text/plain", b"Video not found")
                     return
                 size = path.stat().st_size
@@ -754,7 +842,9 @@ def setup(path: Path, manual: bool = False) -> None:
     config = {"account": account, "client_id": client_id, "cameras": cameras,
               "output_dir": output_dir,
               "api_token": existing.get("api_token") or secrets.token_urlsafe(32),
-              "use_kcp": use_kcp}
+              "use_kcp": use_kcp,
+              "camera_output_dirs": existing.get("camera_output_dirs", {}),
+              "archive_dirs": existing.get("archive_dirs", [])}
     path.parent.mkdir(parents=True, exist_ok=True)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
         json.dump(config, file, indent=2)

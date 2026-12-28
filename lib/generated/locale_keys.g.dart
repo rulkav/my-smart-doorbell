@@ -2,7 +2,7 @@
 
 // ignore_for_file: constant_identifier_names
 
-abstract class  LocaleKeys {
+abstract class LocaleKeys {
   static const app_bar_title = 'app_bar.title';
   static const app_bar = 'app_bar';
   static const button_cancel = 'button.cancel';
@@ -69,4 +69,18 @@ abstract class  LocaleKeys {
   static const cameras_microphone = 'cameras.microphone';
   static const cameras = 'cameras';
 
+  static const recording_settings_title = 'recording_settings.title';
+  static const recording_settings_intro = 'recording_settings.intro';
+  static const recording_settings_server_help =
+      'recording_settings.server_help';
+  static const recording_settings_receiver_url =
+      'recording_settings.receiver_url';
+  static const recording_settings_access_key = 'recording_settings.access_key';
+  static const recording_settings_directory = 'recording_settings.directory';
+  static const recording_settings_save = 'recording_settings.save';
+  static const recording_settings_cancel = 'recording_settings.cancel';
+  static const recording_settings_saved = 'recording_settings.saved';
+  static const recording_settings_camera_hint =
+      'recording_settings.camera_hint';
+  static const recording_settings = 'recording_settings';
 }

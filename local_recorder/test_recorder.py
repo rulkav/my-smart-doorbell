@@ -177,6 +177,41 @@ class RecorderTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
 
+    def test_camera_directory_change_keeps_old_history_and_records_new_clips(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            old = root / "old"
+            old.mkdir()
+            new = (root / "new").resolve()
+            (old / "event_1.json").write_text(json.dumps({
+                "id": "event_1", "cameraId": "camera", "type": "motion",
+                "startedAt": "2026-01-01T00:00:00Z", "videoPath": str(old / "event_1.mp4"),
+            }))
+            (old / "event_1.mp4").write_bytes(b"old-video")
+            path = root / "recorder.json"
+            path.write_text(json.dumps({"account": "account", "client_id": "client",
+                "cameras": {"camera": "Door"}, "output_dir": str(old), "api_token": "secret"}))
+            config = Config.load(path)
+            server = start_viewer(config, "127.0.0.1", 0)
+            base = f"http://127.0.0.1:{server.server_port}"
+            headers = {"Authorization": "Bearer secret"}
+            try:
+                request = urllib.request.Request(base + "/camera-settings/camera",
+                    data=json.dumps({"outputDir": str(new)}).encode(), headers=headers, method="PUT")
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(json.load(response)["outputDir"], str(new))
+                self.assertEqual(config.directory_for("camera"), new)
+                self.assertEqual(Config.load(path).directory_for("camera"), new)
+                with urllib.request.urlopen(urllib.request.Request(base + "/events?cameraId=camera", headers=headers)) as response:
+                    self.assertEqual(json.load(response)[0]["id"], "event_1")
+                with urllib.request.urlopen(urllib.request.Request(base + "/video/event_1", headers=headers)) as response:
+                    self.assertEqual(response.read(), b"old-video")
+                clip = Clip(config, "camera", "motion", {"pk": "1234567890abcdef", "ip": "127.0.0.1", "video_port": 1})
+                self.assertEqual(clip.base.parent, new)
+            finally:
+                server.shutdown()
+                server.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

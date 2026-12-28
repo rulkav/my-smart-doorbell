@@ -4,10 +4,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/common/di/injector_module.dart';
+import 'package:my_smart_door_bell/common/router.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/bloc/history_filter_cubit.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/models/doorbell_event.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/models/event_day.dart';
-import 'package:my_smart_door_bell/features/doorbell/history/models/local_receiver_settings.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/screens/event_video_screen.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/services/doorbell_events_store.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/services/local_receiver_client.dart';
@@ -29,10 +29,7 @@ class _DoorbellEventsScreenState extends State<DoorbellEventsScreen> {
 
   final _filterCubit = HistoryFilterCubit();
   final _receiver = LocalReceiverClient();
-  LocalReceiverSettings _receiverSettings = const LocalReceiverSettings(
-    url: '',
-    token: '',
-  );
+  Map<String, String> _remoteTokens = const {};
   List<DoorbellEvent> _remoteEvents = const [];
   String? _remoteError;
   Timer? _refreshTimer;
@@ -61,13 +58,28 @@ class _DoorbellEventsScreenState extends State<DoorbellEventsScreen> {
     }
     _remoteLoading = true;
     try {
-      final settings = await _receiver.settings();
-      final events = await _receiver.events(settings);
+      final settings = await _receiver.allSettings();
+      final events = <DoorbellEvent>[];
+      final tokens = <String, String>{};
+      final errors = <String>[];
+      for (final source in settings.where((source) => source.isConfigured)) {
+        try {
+          final fetched = await _receiver.events(source);
+          events.addAll(fetched);
+          for (final event in fetched) {
+            tokens[event.id] = source.token;
+          }
+        } catch (error) {
+          errors.add(
+            '${source.cameraName.isEmpty ? source.url : source.cameraName}: $error',
+          );
+        }
+      }
       if (mounted) {
         setState(() {
-          _receiverSettings = settings;
           _remoteEvents = events;
-          _remoteError = null;
+          _remoteTokens = tokens;
+          _remoteError = errors.isEmpty ? null : errors.join('\n');
         });
       }
     } catch (error) {
@@ -80,63 +92,9 @@ class _DoorbellEventsScreenState extends State<DoorbellEventsScreen> {
   }
 
   Future<void> _configureReceiver() async {
-    final url = TextEditingController(text: _receiverSettings.url);
-    final token = TextEditingController(text: _receiverSettings.token);
-    final settings = await showDialog<LocalReceiverSettings>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Local recording receiver'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Enter the address of the computer or server that saves recordings.',
-            ),
-            TextField(
-              controller: url,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Receiver URL',
-                hintText: 'http://192.168.1.10:8765',
-              ),
-            ),
-            TextField(
-              controller: token,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Access key'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              LocalReceiverSettings(
-                url: url.text.trim(),
-                token: token.text.trim(),
-              ),
-            ),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    url.dispose();
-    token.dispose();
-    if (settings == null) {
-      return;
-    }
-    try {
-      await _receiver.save(settings);
+    await context.push(doorbellSettingsRoute);
+    if (mounted) {
       await _loadRemote();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _remoteError = error.toString());
-      }
     }
   }
 
@@ -172,8 +130,10 @@ class _DoorbellEventsScreenState extends State<DoorbellEventsScreen> {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            EventVideoScreen(event: event, token: _receiverSettings.token),
+        builder: (_) => EventVideoScreen(
+          event: event,
+          token: _remoteTokens[event.id] ?? '',
+        ),
       ),
     );
   }
