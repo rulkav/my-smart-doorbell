@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
 
 class LiveHeader extends StatelessWidget {
   const LiveHeader({
     required this.cameraName,
-    required this.batteryPercent,
+    required this.battery,
     required this.signalDbm,
     required this.downKbps,
     required this.upKbps,
@@ -12,7 +13,7 @@ class LiveHeader extends StatelessWidget {
   });
 
   final String cameraName;
-  final int? batteryPercent;
+  final AiwitBattery? battery;
   final int? signalDbm;
   final int downKbps;
   final int upKbps;
@@ -98,25 +99,29 @@ class LiveHeader extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.battery_5_bar,
-                    color: Colors.white,
-                    size: 30,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    batteryPercent == null ? '--%' : '$batteryPercent%',
-                    style: TextStyle(
+              if (battery != null) ...[
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      battery!.isCharging
+                          ? Icons.battery_charging_full
+                          : Icons.battery_5_bar,
                       color: Colors.white,
-                      fontSize: compact ? 17 : 20,
+                      size: 30,
                     ),
-                  ),
-                ],
-              ),
-              SizedBox(height: compact ? 8 : 12),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${battery!.percent}%',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: compact ? 17 : 20,
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(height: compact ? 8 : 12),
+              ],
               const Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

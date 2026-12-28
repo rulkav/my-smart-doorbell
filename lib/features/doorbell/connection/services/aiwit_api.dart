@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_device.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_session.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
@@ -86,12 +87,7 @@ class AiwitApi {
           return AiwitDevice(
             cameraId: cameraId,
             name: name,
-            batteryPercent: _readInt(device, const [
-              'battery',
-              'battery_level',
-              'battery_percent',
-              'power',
-            ]),
+            battery: AiwitBattery.fromRaw(device['battery_level']),
             signalDbm: _readInt(device, const [
               'rssi',
               'wifi_rssi',

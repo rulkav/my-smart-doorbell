@@ -144,7 +144,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
               builder: (_) => LiveVideoScreen(
                 recorder: _recorder!,
                 cameraName: selectedDevice?.name ?? 'Front door',
-                batteryPercent: selectedDevice?.batteryPercent,
+                battery: selectedDevice?.battery,
                 signalDbm: selectedDevice?.signalDbm,
               ),
             ),

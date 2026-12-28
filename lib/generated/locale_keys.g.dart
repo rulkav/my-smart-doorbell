@@ -35,6 +35,8 @@ abstract class  LocaleKeys {
   static const cameras_hall_help = 'cameras.hall_help';
   static const cameras_close = 'cameras.close';
   static const cameras_battery = 'cameras.battery';
+  static const cameras_battery_charging = 'cameras.battery_charging';
+  static const cameras_battery_unavailable = 'cameras.battery_unavailable';
   static const cameras_controls = 'cameras.controls';
   static const cameras_camera_settings = 'cameras.camera_settings';
   static const cameras_start_live = 'cameras.start_live';

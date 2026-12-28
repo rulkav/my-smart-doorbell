@@ -1,13 +1,15 @@
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
+
 class AiwitDevice {
   const AiwitDevice({
     required this.cameraId,
     required this.name,
-    this.batteryPercent,
+    this.battery,
     this.signalDbm,
   });
 
   final String cameraId;
   final String name;
-  final int? batteryPercent;
+  final AiwitBattery? battery;
   final int? signalDbm;
 }

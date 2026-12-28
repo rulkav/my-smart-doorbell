@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
 import 'package:my_smart_door_bell/features/doorbell/live_preview/widgets/live_video_widgets.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -11,13 +12,13 @@ class LiveVideoScreen extends StatefulWidget {
   const LiveVideoScreen({
     required this.recorder,
     required this.cameraName,
-    this.batteryPercent,
+    this.battery,
     this.signalDbm,
     super.key,
   });
   final DoorbellRecorder recorder;
   final String cameraName;
-  final int? batteryPercent;
+  final AiwitBattery? battery;
   final int? signalDbm;
 
   @override
@@ -254,7 +255,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
                     padding: EdgeInsets.fromLTRB(16, compact ? 10 : 16, 16, 0),
                     child: LiveHeader(
                       cameraName: widget.cameraName,
-                      batteryPercent: widget.batteryPercent,
+                      battery: widget.battery,
                       signalDbm: widget.signalDbm,
                       downKbps: _downKbps,
                       upKbps: _upKbps,

@@ -40,6 +40,8 @@
     "hall_help": "The living room camera is not connected yet. Add it in Aiwit and refresh this screen.",
     "close": "Got it",
     "battery": "Battery {}%",
+    "battery_charging": "Battery {}% · charging",
+    "battery_unavailable": "Battery unavailable",
     "controls": "Camera controls",
     "camera_settings": "Account and camera selection",
     "start_live": "Open live view",

@@ -75,10 +75,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (device == null) {
       return LocaleKeys.cameras_not_connected.tr();
     }
-    final battery = device.batteryPercent;
-    return battery == null
-        ? LocaleKeys.cameras_controls.tr()
-        : LocaleKeys.cameras_battery.tr(args: ['$battery']);
+    final battery = device.battery;
+    if (battery == null) {
+      return LocaleKeys.cameras_battery_unavailable.tr();
+    }
+    return battery.isCharging
+        ? LocaleKeys.cameras_battery_charging.tr(args: ['${battery.percent}'])
+        : LocaleKeys.cameras_battery.tr(args: ['${battery.percent}']);
   }
 
   @override
