@@ -80,7 +80,9 @@ class CodegenLoader extends AssetLoader{
     "saved_video": "Збережене відео: {}",
     "ios_live_help": "Для трансляції на iOS потрібен P2P SDK виробника камери. Зараз у проєкті є лише бібліотека Android.",
     "setup_title": "Підключення камери",
-    "setup_help": "Увійдіть, щоб завантажити камери вашого акаунта Aiwit. P2P ID цього телефона створюється автоматично."
+    "setup_help": "Увійдіть, щоб завантажити камери вашого акаунта Aiwit. P2P ID цього телефона створюється автоматично.",
+    "microphone_denied": "Дозвольте доступ до мікрофона, щоб говорити через камеру.",
+    "talkback_failed": "Не вдалося ввімкнути двосторонній звук. Спробуйте перепідключитися до камери."
   }
 };
 static const Map<String,dynamic> _en_US = {
@@ -149,7 +151,9 @@ static const Map<String,dynamic> _en_US = {
     "saved_video": "Saved video: {}",
     "ios_live_help": "Live capture on iOS requires the camera vendor's P2P SDK. This project currently includes the Android library.",
     "setup_title": "Connect your camera",
-    "setup_help": "Sign in to load the cameras linked to your Aiwit account. This phone's P2P ID is created automatically."
+    "setup_help": "Sign in to load the cameras linked to your Aiwit account. This phone's P2P ID is created automatically.",
+    "microphone_denied": "Allow microphone access to talk through the camera.",
+    "talkback_failed": "Could not start two-way audio. Try reconnecting to the camera."
   }
 };
 static const Map<String, Map<String,dynamic>> mapLocales = {"uk_UA": _uk_UA, "en_US": _en_US};

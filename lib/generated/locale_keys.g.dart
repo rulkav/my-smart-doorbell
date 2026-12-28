@@ -60,6 +60,8 @@ abstract class  LocaleKeys {
   static const cameras_ios_live_help = 'cameras.ios_live_help';
   static const cameras_setup_title = 'cameras.setup_title';
   static const cameras_setup_help = 'cameras.setup_help';
+  static const cameras_microphone_denied = 'cameras.microphone_denied';
+  static const cameras_talkback_failed = 'cameras.talkback_failed';
   static const cameras = 'cameras';
 
 }

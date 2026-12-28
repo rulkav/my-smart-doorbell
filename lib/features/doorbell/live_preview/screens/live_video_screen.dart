@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
 import 'package:my_smart_door_bell/features/doorbell/live_preview/widgets/live_video_widgets.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
+import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 class LiveVideoScreen extends StatefulWidget {
@@ -33,6 +35,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   bool _streamStopped = false;
   bool _cameraAudioBlocked = false;
   bool _talkEnabled = false;
+  bool _talkTransition = false;
   bool _showInlineVideo = true;
   String? _savedRecordingPath;
   int _downKbps = 0;
@@ -122,6 +125,8 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     }
     _streamStopped = true;
 
+    await _stopTalk();
+
     try {
       if (Platform.isAndroid) {
         _savedRecordingPath = await _channel.invokeMethod<String>(
@@ -184,7 +189,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     setState(() => _cameraAudioBlocked = blocked);
     try {
       await _channel.invokeMethod<void>('setAudioBlocked', {
-        'blocked': blocked,
+        'blocked': blocked || _talkEnabled,
       });
     } on PlatformException {
       if (mounted) {
@@ -197,6 +202,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     if (!mounted) {
       return;
     }
+    await _stopTalk();
     setState(() => _showInlineVideo = false);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) {
@@ -218,17 +224,66 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     });
   }
 
-  void _toggleTalk() {
-    setState(() => _talkEnabled = !_talkEnabled);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _talkEnabled
-              ? 'Talk-back audio path is not wired yet.'
-              : 'Talk-back disabled.',
-        ),
-      ),
-    );
+  Future<void> _stopTalk() async {
+    if (!_talkEnabled && !widget.recorder.isTalking) {
+      return;
+    }
+    try {
+      if (Platform.isAndroid) {
+        await _channel.invokeMethod<void>('stopTalk');
+      }
+    } on PlatformException {
+      // The view may have been disposed during a route transition.
+    }
+    try {
+      await widget.recorder.stopTalk();
+    } on Object {
+      // The preview can still close when the command connection is gone.
+    }
+    try {
+      if (Platform.isAndroid) {
+        await _channel.invokeMethod<void>('setAudioBlocked', {
+          'blocked': _cameraAudioBlocked,
+        });
+      }
+    } on PlatformException {
+      // The relay may have already stopped.
+    }
+    if (mounted) {
+      setState(() => _talkEnabled = false);
+    }
+  }
+
+  Future<void> _toggleTalk() async {
+    if (_talkTransition) {
+      return;
+    }
+    _talkTransition = true;
+    try {
+      if (_talkEnabled) {
+        await _stopTalk();
+      } else {
+        await _channel.invokeMethod<void>('ensureAudioPermission');
+        await widget.recorder.startTalk();
+        await _channel.invokeMethod<void>('setAudioBlocked', {'blocked': true});
+        await _channel.invokeMethod<void>('startTalk');
+        if (mounted) {
+          setState(() => _talkEnabled = true);
+        }
+      }
+    } on Object catch (error) {
+      await _stopTalk();
+      if (mounted) {
+        final message =
+            error is PlatformException && error.code == 'MICROPHONE_DENIED'
+            ? LocaleKeys.cameras_microphone_denied.tr()
+            : LocaleKeys.cameras_talkback_failed.tr();
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    } finally {
+      _talkTransition = false;
+    }
   }
 
   @override

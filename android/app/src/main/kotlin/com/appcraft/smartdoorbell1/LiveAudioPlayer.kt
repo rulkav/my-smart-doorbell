@@ -22,6 +22,7 @@ class LiveAudioPlayer(key: ByteArray) {
     private var channels = 0
     private var decodedFrames = 0
 
+    @Synchronized
     fun onPacket(packet: ByteArray) {
         if (packet.size <= 12 || (packet[0].toInt() and 0xff) != 0x80 ||
             (packet[1].toInt() and 0x7f) != 97) return
@@ -125,6 +126,7 @@ class LiveAudioPlayer(key: ByteArray) {
             .build().apply { play() }
     }
 
+    @Synchronized
     fun release() {
         try { decoder?.stop() } catch (_: Exception) {}
         try { decoder?.release() } catch (_: Exception) {}

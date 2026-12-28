@@ -64,6 +64,8 @@
     "saved_video": "Saved video: {}",
     "ios_live_help": "Live capture on iOS requires the camera vendor's P2P SDK. This project currently includes the Android library.",
     "setup_title": "Connect your camera",
-    "setup_help": "Sign in to load the cameras linked to your Aiwit account. This phone's P2P ID is created automatically."
+    "setup_help": "Sign in to load the cameras linked to your Aiwit account. This phone's P2P ID is created automatically.",
+    "microphone_denied": "Allow microphone access to talk through the camera.",
+    "talkback_failed": "Could not start two-way audio. Try reconnecting to the camera."
   }
 }

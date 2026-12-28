@@ -64,6 +64,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     private var surface: Surface? = null
     private var cipher: Cipher? = null
     private var audioPlayer: LiveAudioPlayer? = null
+    private var talkback: LiveTalkback? = null
     private var mime: String? = null
     private var relay: LiveRelayReceiver? = null
     private val fragmentedNal = ByteArrayOutputStream()
@@ -118,6 +119,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
             Log.i("SmartDoorBellVideo", "relay pending surface=${surface != null} cipher=${cipher != null}")
             return
         }
+        stopTalk()
         relay?.stop()
         relay = LiveRelayReceiver(
             config.clientId,
@@ -232,6 +234,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
     }
 
     fun stop(clearConfig: Boolean = true) {
+        stopTalk()
         relay?.stop()
         relay = null
         audioPlayer?.release()
@@ -276,6 +279,17 @@ class LiveVideoSurface(private val context: Context) : PlatformView, SurfaceHold
 
     fun setAudioBlocked(blocked: Boolean) {
         relay?.setAudioBlocked(blocked)
+    }
+
+    fun startTalk() {
+        if (talkback != null) return
+        val activeRelay = relay ?: error("Camera relay is not connected.")
+        talkback = LiveTalkback(activeRelay::sendSpeakerFrame).also { it.start() }
+    }
+
+    fun stopTalk() {
+        talkback?.stop()
+        talkback = null
     }
 
     fun captureFrame(result: MethodChannel.Result) {

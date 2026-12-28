@@ -1,5 +1,7 @@
 package com.appcraft.smartdoorbell1
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.annotation.NonNull
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private val liveChannel = "smart_doorbell/live_video"
     private val p2pChannel = "smart_doorbell/p2p"
     private var p2pBridge: NativeP2pBridge? = null
+    private var audioPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -68,6 +71,33 @@ class MainActivity : FlutterActivity() {
                         )
                         result.success(null)
                     }
+                    "ensureAudioPermission" -> {
+                        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            result.success(null)
+                        } else if (audioPermissionResult != null) {
+                            result.error("PERMISSION_BUSY", "Microphone permission request is already open.", null)
+                        } else {
+                            audioPermissionResult = result
+                            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701)
+                        }
+                    }
+                    "startTalk" -> {
+                        try {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                result.error("MICROPHONE_DENIED", "Microphone permission is required.", null)
+                            } else {
+                                val view = LiveVideoRegistry.current
+                                if (view == null) result.error("NO_VIDEO", "Live video view is not available.", null)
+                                else { view.startTalk(); result.success(null) }
+                            }
+                        } catch (error: Throwable) {
+                            result.error("TALKBACK_FAILED", error.message, null)
+                        }
+                    }
+                    "stopTalk" -> {
+                        LiveVideoRegistry.current?.stopTalk()
+                        result.success(null)
+                    }
                     "screenshot" -> {
                         val view = LiveVideoRegistry.current
                         if (view == null) result.error("NO_VIDEO", "Live video view is not available.", null)
@@ -114,6 +144,20 @@ class MainActivity : FlutterActivity() {
             } catch (error: Throwable) {
                 result.error("P2P_ERROR", error.message, null)
             }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 701) {
+            val result = audioPermissionResult
+            audioPermissionResult = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) result?.success(null)
+            else result?.error("MICROPHONE_DENIED", "Microphone permission was denied.", null)
         }
     }
 }

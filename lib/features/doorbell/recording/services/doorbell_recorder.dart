@@ -22,8 +22,10 @@ class DoorbellRecorder {
   int? _speakPort;
   var _useKcp = false;
   var _recording = false;
+  var _talking = false;
 
   bool get isRecording => _recording;
+  bool get isTalking => _talking;
   String? get previewKey => _previewKey;
   String? get relayHost => _relayHost;
   int? get videoPort => _videoPort;
@@ -93,6 +95,13 @@ class DoorbellRecorder {
   }
 
   Future<void> stop({bool sendFinish = true}) async {
+    if (_talking) {
+      try {
+        await stopTalk();
+      } on Object {
+        // Closing the preview must still complete if talkback was interrupted.
+      }
+    }
     final cameraId = _cameraId;
     final account = _account;
     final clientId = _clientId;
@@ -112,6 +121,47 @@ class DoorbellRecorder {
     } else {
       await _commands.close();
     }
+  }
+
+  Future<void> startTalk() async {
+    if (_talking) {
+      return;
+    }
+    final account = _account;
+    final clientId = _clientId;
+    final cameraId = _cameraId;
+    if (!_recording ||
+        account == null ||
+        clientId == null ||
+        cameraId == null) {
+      throw StateError('Camera preview is not connected.');
+    }
+    await _commands.send(
+      account: account,
+      clientId: clientId,
+      cameraId: cameraId,
+      command: 'speak-start',
+    );
+    _talking = true;
+  }
+
+  Future<void> stopTalk() async {
+    if (!_talking) {
+      return;
+    }
+    _talking = false;
+    final account = _account;
+    final clientId = _clientId;
+    final cameraId = _cameraId;
+    if (account == null || clientId == null || cameraId == null) {
+      return;
+    }
+    await _commands.send(
+      account: account,
+      clientId: clientId,
+      cameraId: cameraId,
+      command: 'speak-finish',
+    );
   }
 
   String _extractPreviewKey(
@@ -156,6 +206,7 @@ class DoorbellRecorder {
   }
 
   void _clearSession() {
+    _talking = false;
     _cameraId = null;
     _account = null;
     _clientId = null;

@@ -5,6 +5,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.security.MessageDigest
+import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -26,6 +27,8 @@ class LiveRelayReceiver(
     private var videoSocket: DatagramSocket? = null
     private var audioSocket: DatagramSocket? = null
     private var speakSocket: DatagramSocket? = null
+    private var speakSequence = 0
+    private var speakTimestamp = 0
 
     fun start() {
         stop()
@@ -98,6 +101,28 @@ class LiveRelayReceiver(
 
     fun setAudioBlocked(blocked: Boolean) {
         audioBlocked.set(blocked)
+    }
+
+    fun sendSpeakerFrame(frame: ByteArray) {
+        val socket = speakSocket ?: return
+        if (!running.get() || frame.isEmpty()) return
+        val packet = ByteArray(frame.size + 12)
+        packet[0] = 0x80.toByte()
+        packet[1] = 0xe1.toByte() // AAC (payload 97) with the marker bit.
+        packet[2] = (speakSequence ushr 8).toByte()
+        packet[3] = speakSequence.toByte()
+        for (index in 0..3) packet[4 + index] = (speakTimestamp ushr (index * 8)).toByte()
+        val source = ThreadLocalRandom.current().nextInt()
+        for (index in 0..3) packet[8 + index] = (source ushr (index * 8)).toByte()
+        frame.copyInto(packet, 12)
+        try {
+            socket.send(DatagramPacket(packet, packet.size, InetAddress.getByName(host), speakPort))
+            sentBytes.addAndGet(packet.size.toLong())
+            speakSequence = (speakSequence + 1) and 0xffff
+            speakTimestamp += 320
+        } catch (error: Throwable) {
+            if (running.get()) Log.w("SmartDoorBellAudio", "microphone send failed", error)
+        }
     }
 
     private fun startAudioSync() {
