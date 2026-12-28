@@ -73,6 +73,7 @@ flutter:
     - assets/
     - assets/images/
     - assets/images/camera_cards/
+    - assets/config/
     - assets/i18n/
   
 flutter_gen:

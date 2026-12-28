@@ -108,6 +108,24 @@ phone path. The receiver checks that it can write there and saves it in
 `recorder.json`; History reads the receiver's event index. Previous folders
 remain readable after changing a camera's folder. The Living room setting
 becomes available once that camera is connected to the Aiwit account.
+Each camera opens a full settings page. Its HomeDroid URL and default recording
+folder come from the tracked, non-secret
+`assets/config/local_receiver.json`. Edit that file and rebuild the app if
+the server address changes for everyone. A user can also change the URL and
+folder on the phone without rebuilding. The receiver access key is the
+`api_token` in `/srv/doorbell-recorder/recorder.json` on HomeDroid (also in
+`~/.config/doorbell/recorder.json` on the original Mac). The app stores that
+key on the phone using secure storage; do not put it in the tracked defaults
+file. The receiver API key is separate from the HomeDroid deployment token.
+
+To connect a new phone without copying the API key, open
+`http://127.0.0.1:8765/pair` in a browser **on the HomeDroid phone**. On the
+other phone, open the camera's recording settings page and enter the displayed
+eight-digit code under **Connect without copying a key**. The key transfers
+over the local network and is stored securely on the other phone. A code is
+valid for five minutes and one use; the pairing page cannot be opened from
+other network devices. The default HomeDroid URL and folder can be filled with
+one tap on the settings page.
 
 The HomeDroid deployment token differs from the receiver API key. It is stored
 in this Mac's Keychain under service `homedroid.doorbell.deploy-token` and in a

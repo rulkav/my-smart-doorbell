@@ -22,6 +22,7 @@ const String firstPageRoute = '/pages/1';
 const String doorbellRoute = '/doorbell';
 const String doorbellEventsRoute = '/doorbell/events';
 const String doorbellSettingsRoute = '/doorbell/settings';
+const String cameraRecordingSettingsRoute = '/doorbell/settings/camera';
 
 final goRouter = GoRouter(
   initialLocation: homeRoute,
@@ -44,6 +45,13 @@ final goRouter = GoRouter(
       pageBuilder: (context, state) => _TransitionPage(
         key: state.pageKey,
         child: const CameraRecordingSettingsScreen(),
+      ),
+    ),
+    GoRoute(
+      path: cameraRecordingSettingsRoute,
+      pageBuilder: (context, state) => _TransitionPage(
+        key: state.pageKey,
+        child: const CameraRecordingDetailScreen(),
       ),
     ),
     GoRoute(

@@ -82,5 +82,32 @@ abstract class LocaleKeys {
   static const recording_settings_saved = 'recording_settings.saved';
   static const recording_settings_camera_hint =
       'recording_settings.camera_hint';
+  static const recording_settings_no_camera = 'recording_settings.no_camera';
+  static const recording_settings_load_failed =
+      'recording_settings.load_failed';
+  static const recording_settings_invalid_url =
+      'recording_settings.invalid_url';
+  static const recording_settings_key_required =
+      'recording_settings.key_required';
+  static const recording_settings_invalid_directory =
+      'recording_settings.invalid_directory';
+  static const recording_settings_directory_help =
+      'recording_settings.directory_help';
+  static const recording_settings_show_key = 'recording_settings.show_key';
+  static const recording_settings_hide_key = 'recording_settings.hide_key';
+  static const recording_settings_use_homedroid =
+      'recording_settings.use_homedroid';
+  static const recording_settings_url_help = 'recording_settings.url_help';
+  static const recording_settings_key_help = 'recording_settings.key_help';
+  static const recording_settings_key_path = 'recording_settings.key_path';
+  static const recording_settings_key_saved = 'recording_settings.key_saved';
+  static const recording_settings_pair_title = 'recording_settings.pair_title';
+  static const recording_settings_pair_help = 'recording_settings.pair_help';
+  static const recording_settings_pair_code = 'recording_settings.pair_code';
+  static const recording_settings_pair_action =
+      'recording_settings.pair_action';
+  static const recording_settings_paired = 'recording_settings.paired';
+  static const recording_settings_invalid_code =
+      'recording_settings.invalid_code';
   static const recording_settings = 'recording_settings';
 }

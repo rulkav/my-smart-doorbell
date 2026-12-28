@@ -654,6 +654,8 @@ class Clip:
 def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Queue[tuple[str, str]] | None = None) -> ThreadingHTTPServer:
     token = config.api_token
     directory_lock = threading.Lock()
+    pair_lock = threading.Lock()
+    pair_state: dict[str, object] = {"code": None, "expires": 0.0, "attempts": 0}
 
     class Handler(BaseHTTPRequestHandler):
         def _authorized(self) -> bool:
@@ -664,6 +666,31 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
             return False
 
         def do_POST(self) -> None:
+            if urllib.parse.urlsplit(self.path).path == "/pair":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > 128:
+                        raise ValueError
+                    supplied = json.loads(self.rfile.read(length))["code"]
+                    if not isinstance(supplied, str) or len(supplied) != 8 or not supplied.isdecimal():
+                        raise ValueError
+                except (ValueError, KeyError, TypeError):
+                    self._reply(400, "text/plain", b"Invalid pairing code")
+                    return
+                with pair_lock:
+                    valid = (pair_state["code"] is not None
+                             and time.monotonic() < pair_state["expires"]
+                             and pair_state["attempts"] < 5
+                             and hmac.compare_digest(supplied, pair_state["code"]))
+                    if valid:
+                        pair_state["code"] = None
+                    elif pair_state["code"] is not None:
+                        pair_state["attempts"] += 1
+                if not valid:
+                    self._reply(403, "text/plain", b"Pairing code expired or incorrect")
+                    return
+                self._reply(200, "application/json", json.dumps({"apiToken": token}).encode())
+                return
             if urllib.parse.urlsplit(self.path).path != "/trigger":
                 self._reply(404, "text/plain", b"Not found")
                 return
@@ -724,6 +751,20 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
 
         def do_GET(self) -> None:
             route = urllib.parse.urlsplit(self.path).path
+            if route == "/pair":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    self._reply(403, "text/plain", b"Open this page on HomeDroid")
+                    return
+                with pair_lock:
+                    code = f"{secrets.randbelow(100000000):08d}"
+                    pair_state.update(code=code, expires=time.monotonic() + 300, attempts=0)
+                page = ("<!doctype html><html lang='uk'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                        "<title>Doorbell</title><body style='font:20px sans-serif;max-width:32em;margin:3em auto;padding:1em'>"
+                        "<h1>Підключення Doorbell</h1><p>Введіть цей одноразовий код у налаштуваннях камери в застосунку Doorbell:</p>"
+                        f"<strong style='font-size:2.5em;letter-spacing:.1em'>{code}</strong>"
+                        "<p>Код діє 5 хвилин і лише один раз. Якщо час минув, оновіть цю сторінку.</p></body></html>")
+                self._reply(200, "text/html; charset=utf-8", page.encode())
+                return
             if route == "/":
                 page = (Path(__file__).parent / "viewer.html").read_bytes()
                 self._reply(200, "text/html; charset=utf-8", page)

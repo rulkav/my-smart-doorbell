@@ -1,4 +1,5 @@
 import json
+import re
 import socket
 import struct
 import subprocess
@@ -208,6 +209,25 @@ class RecorderTests(unittest.TestCase):
                     self.assertEqual(response.read(), b"old-video")
                 clip = Clip(config, "camera", "motion", {"pk": "1234567890abcdef", "ip": "127.0.0.1", "video_port": 1})
                 self.assertEqual(clip.base.parent, new)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_pairing_code_is_single_use(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Config("account", "client", {"camera": "Door"}, Path(folder), "secret")
+            server = start_viewer(config, "127.0.0.1", 0)
+            base = f"http://127.0.0.1:{server.server_port}"
+            try:
+                with urllib.request.urlopen(base + "/pair") as response:
+                    code = re.search(r"<strong[^>]*>(\d{8})</strong>", response.read().decode()).group(1)
+                request = urllib.request.Request(base + "/pair", data=json.dumps({"code": code}).encode(),
+                    headers={"Content-Type": "application/json"}, method="POST")
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(json.load(response)["apiToken"], "secret")
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(request)
+                self.assertEqual(error.exception.code, 403)
             finally:
                 server.shutdown()
                 server.server_close()

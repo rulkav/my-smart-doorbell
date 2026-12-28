@@ -118,6 +118,19 @@ class LocalReceiverClient {
     return data['outputDir'] as String? ?? '';
   }
 
+  Future<String> pair(String url, String code) async {
+    final response = await _requestJson(
+      LocalReceiverSettings(url: url, token: ''),
+      'pair',
+      method: 'POST',
+      body: jsonEncode({'code': code}),
+    );
+    if (response is! Map || response['apiToken'] is! String) {
+      throw const FormatException('Invalid pairing response.');
+    }
+    return response['apiToken'] as String;
+  }
+
   Future<dynamic> _requestJson(
     LocalReceiverSettings settings,
     String path, {

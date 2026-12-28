@@ -83,6 +83,25 @@
     "save": "Save",
     "cancel": "Cancel",
     "saved": "Recording settings saved",
-    "camera_hint": "Receiver and storage folder"
+    "camera_hint": "Receiver and storage folder",
+    "no_camera": "Select a camera from the settings list.",
+    "load_failed": "Could not reach the receiver. Showing the last saved folder.",
+    "invalid_url": "Enter a valid receiver URL.",
+    "key_required": "Enter the receiver access key.",
+    "invalid_directory": "Enter an absolute folder path on the server.",
+    "directory_help": "This folder is on the receiver server. Older recordings remain in History.",
+    "show_key": "Show access key",
+    "hide_key": "Hide access key",
+    "use_homedroid": "Use HomeDroid defaults",
+    "url_help": "This is the address of the local receiver on your HomeDroid server. Change it if the server IP changes.",
+    "key_help": "Use the receiver API key (api_token), not the HomeDroid deploy token. You only need to enter it once; it stays on this phone.",
+    "key_path": "HomeDroid: /srv/doorbell-recorder/recorder.json → api_token\nMac copy: ~/.config/doorbell/recorder.json → api_token",
+    "key_saved": "An access key is already saved on this phone.",
+    "pair_title": "Connect without copying a key",
+    "pair_help": "On the HomeDroid phone, open this address in its browser. Enter the 8-digit code shown there below. The key will be saved automatically on this phone.",
+    "pair_code": "One-time code",
+    "pair_action": "Connect receiver",
+    "paired": "Receiver connected. Access key saved on this phone.",
+    "invalid_code": "Enter the 8-digit code from HomeDroid."
   }
 }
