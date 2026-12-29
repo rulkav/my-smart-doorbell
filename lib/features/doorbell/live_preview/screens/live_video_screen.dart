@@ -36,6 +36,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   bool _isClosing = false;
   bool _streamStopped = false;
   bool _cameraAudioBlocked = false;
+  bool _audioTransition = false;
   bool _talkEnabled = false;
   bool _talkTransition = false;
   bool _fullscreen = false;
@@ -96,7 +97,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
           'cameraOem': widget.cameraOem,
         });
         await _channel.invokeMethod<void>('setAudioBlocked', {
-          'blocked': _cameraAudioBlocked || _talkEnabled,
+          'blocked': _cameraAudioBlocked,
         });
       } on PlatformException {
         // The platform view can be recreated while moving between routes.
@@ -199,16 +200,22 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   }
 
   Future<void> _toggleCameraAudio() async {
+    if (_audioTransition || _streamStopped) {
+      return;
+    }
+    _audioTransition = true;
     final blocked = !_cameraAudioBlocked;
-    setState(() => _cameraAudioBlocked = blocked);
     try {
       await _channel.invokeMethod<void>('setAudioBlocked', {
-        'blocked': blocked || _talkEnabled,
+        'blocked': blocked,
       });
-    } on PlatformException {
       if (mounted) {
-        setState(() => _cameraAudioBlocked = !blocked);
+        setState(() => _cameraAudioBlocked = blocked);
       }
+    } on PlatformException {
+      // Keep the last confirmed state when the native view is unavailable.
+    } finally {
+      _audioTransition = false;
     }
   }
 
@@ -301,22 +308,13 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
     } on Object {
       // The preview can still close when the command connection is gone.
     }
-    try {
-      if (Platform.isAndroid) {
-        await _channel.invokeMethod<void>('setAudioBlocked', {
-          'blocked': _cameraAudioBlocked,
-        });
-      }
-    } on PlatformException {
-      // The relay may have already stopped.
-    }
     if (mounted) {
       setState(() => _talkEnabled = false);
     }
   }
 
   Future<void> _toggleTalk() async {
-    if (_talkTransition) {
+    if (_talkTransition || _streamStopped) {
       return;
     }
     _talkTransition = true;
@@ -326,7 +324,6 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
       } else {
         await _channel.invokeMethod<void>('ensureAudioPermission');
         await widget.recorder.startTalk();
-        await _channel.invokeMethod<void>('setAudioBlocked', {'blocked': true});
         await _channel.invokeMethod<void>('startTalk');
         if (mounted) {
           setState(() => _talkEnabled = true);
@@ -377,7 +374,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
                         : Icons.volume_up,
                     label: LocaleKeys.cameras_camera_audio.tr(),
                     compact: true,
-                    selected: _cameraAudioBlocked,
+                    selected: !_cameraAudioBlocked,
                     onPressed: _toggleCameraAudio,
                   ),
                 ),

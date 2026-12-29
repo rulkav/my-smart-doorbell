@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'common/router.dart';
+import 'features/doorbell/notifications/ring_notifications.dart';
 import 'features/theme/theme.dart';
 
 class Application extends StatelessWidget {
@@ -13,6 +14,7 @@ class Application extends StatelessWidget {
     return BlocBuilder<ThemeBloc, ThemeState>(
       builder: (context, state) {
         return MaterialApp.router(
+          scaffoldMessengerKey: ringMessengerKey,
           title: 'Home Cameras',
           routerConfig: goRouter,
           darkTheme: darkTheme,

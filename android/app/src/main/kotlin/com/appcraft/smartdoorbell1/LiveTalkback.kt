@@ -5,6 +5,9 @@ import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.AutomaticGainControl
 import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -47,6 +50,8 @@ class LiveTalkback(
     private var recorder: AudioRecord? = null
     private var encoder: MediaCodec? = null
     private var worker: Thread? = null
+    val isRunning: Boolean get() = running.get()
+    val isStopped: Boolean get() = worker?.isAlive != true
 
     fun start() {
         if (running.get()) return
@@ -66,6 +71,12 @@ class LiveTalkback(
             audio.release()
             error("Microphone could not be initialized.")
         }
+        val effects = listOfNotNull(
+            try { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(audio.audioSessionId) else null } catch (_: Throwable) { null },
+            try { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(audio.audioSessionId) else null } catch (_: Throwable) { null },
+            try { if (AutomaticGainControl.isAvailable()) AutomaticGainControl.create(audio.audioSessionId) else null } catch (_: Throwable) { null },
+        )
+        effects.forEach { try { it.enabled = true } catch (_: Throwable) {} }
         val codec = try {
             MediaCodec.createEncoderByType(format.mime).apply {
                 val format = MediaFormat.createAudioFormat(
@@ -83,6 +94,7 @@ class LiveTalkback(
                 start()
             }
         } catch (error: Throwable) {
+            effects.forEach { it.release() }
             audio.release()
             throw error
         }
@@ -92,6 +104,7 @@ class LiveTalkback(
                 "Microphone could not start."
             }
         } catch (error: Throwable) {
+            effects.forEach { it.release() }
             audio.release()
             codec.stop()
             codec.release()
@@ -101,11 +114,11 @@ class LiveTalkback(
         encoder = codec
         running.set(true)
         worker = thread(name = "SmartDoorBellTalkback", isDaemon = true) {
-            encodeLoop(audio, codec)
+            encodeLoop(audio, codec, effects)
         }
     }
 
-    private fun encodeLoop(audio: AudioRecord, codec: MediaCodec) {
+    private fun encodeLoop(audio: AudioRecord, codec: MediaCodec, effects: List<android.media.audiofx.AudioEffect>) {
         val pcm = ByteArray(format.frameBytes)
         var timeUs = 0L
         var frameCount = 0
@@ -148,6 +161,7 @@ class LiveTalkback(
             running.set(false)
             try { audio.stop() } catch (_: Throwable) {}
             audio.release()
+            effects.forEach { try { it.release() } catch (_: Throwable) {} }
             try { codec.stop() } catch (_: Throwable) {}
             codec.release()
         }
@@ -156,9 +170,11 @@ class LiveTalkback(
     fun stop() {
         running.set(false)
         try { recorder?.stop() } catch (_: Throwable) {}
-        worker?.join(500)
-        recorder = null
-        encoder = null
-        worker = null
+        worker?.join(2000)
+        if (isStopped) {
+            recorder = null
+            encoder = null
+            worker = null
+        }
     }
 }

@@ -5,6 +5,7 @@ import android.graphics.SurfaceTexture
 import android.content.Context
 import android.media.MediaCodec
 import android.media.MediaFormat
+import android.media.AudioManager
 import android.os.Environment
 import android.util.Log
 import android.view.Surface
@@ -64,6 +65,8 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
     private var cipher: Cipher? = null
     private var audioPlayer: LiveAudioPlayer? = null
     private var talkback: LiveTalkback? = null
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var previousAudioMode: Int? = null
     private var mime: String? = null
     private var relay: LiveRelayReceiver? = null
     private var activeRelayConfig: RelayConfig? = null
@@ -319,16 +322,30 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
     }
 
     fun startTalk() {
-        if (talkback != null) return
+        if (talkback?.isRunning == true) return
+        stopTalk()
+        check(talkback == null) { "Previous microphone capture is still stopping." }
         val activeRelay = relay ?: error("Camera relay is not connected.")
         val format = TalkbackFormat.forCamera(activeRelayConfig?.cameraOem)
         Log.i("SmartDoorBellAudio", "talkback format ${format.mime} ${format.sampleRate}Hz")
-        talkback = LiveTalkback(format, activeRelay::sendSpeakerFrame).also { it.start() }
+        previousAudioMode = audioManager.mode
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        try {
+            val capture = LiveTalkback(format, activeRelay::sendSpeakerFrame)
+            capture.start()
+            talkback = capture
+        } catch (error: Throwable) {
+            audioManager.mode = previousAudioMode ?: AudioManager.MODE_NORMAL
+            previousAudioMode = null
+            throw error
+        }
     }
 
     fun stopTalk() {
         talkback?.stop()
-        talkback = null
+        if (talkback?.isStopped == true) talkback = null
+        previousAudioMode?.let { audioManager.mode = it }
+        previousAudioMode = null
     }
 
     fun captureFrame(result: MethodChannel.Result) {

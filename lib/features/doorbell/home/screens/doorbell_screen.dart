@@ -16,6 +16,7 @@ import 'package:my_smart_door_bell/features/doorbell/home/models/camera_catalog.
 import 'package:my_smart_door_bell/features/doorbell/home/services/camera_selection_store.dart';
 import 'package:my_smart_door_bell/features/doorbell/home/widgets/doorbell_intro.dart';
 import 'package:my_smart_door_bell/features/doorbell/live_preview/screens/live_video_screen.dart';
+import 'package:my_smart_door_bell/features/doorbell/notifications/ring_notifications.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/models/p2p_config.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
 import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
@@ -247,6 +248,7 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
         email: _account.text,
         password: _password.text,
       );
+      unawaited(RingNotifications.instance.syncRegistration());
       signedIn = true;
     } catch (error) {
       _error = error.toString();

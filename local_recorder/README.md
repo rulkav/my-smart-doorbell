@@ -93,6 +93,70 @@ The receiver recognizes `wakeup_type=RING` and `wakeup_type=PIR` on the
 vendor's realtime socket. A physical ring and motion test is still needed
 after setup before relying on unattended recording.
 
+## Ring push setup
+
+The receiver sends notifications only for accepted `ring` events, including
+physical `RING` and ring entries from the vendor clip index. It does not alert
+for PIR, motion, probe, or phone recording triggers. A two-second per-camera
+window suppresses adjacent duplicate rings; an independently detected later
+press gets a new event ID. Notification dispatch starts before clip recording.
+The command socket reconnects after errors, and the existing clip-index poller
+is used if a shared account has no realtime cameras. Test the actual button on
+the deployed intercom because vendor behavior and firmware may differ.
+
+1. Set up a Firebase project with Cloud Messaging enabled. Register the Android
+   application IDs used by this project: `com.appcraft.smartdoorbell1.dev` for
+   `dev` and `com.appcraft.smartdoorbell1` for `prod`. For iOS, register its
+   bundle ID and configure APNs credentials and push capability in Apple and
+   Firebase. The iOS path has not been tested on a device.
+2. Supply the Firebase client `apiKey`, `appId`, `messagingSenderId`, and
+   `projectId` to the Flutter build as `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+   `FIREBASE_SENDER_ID`, and `FIREBASE_PROJECT_ID` using a private
+   `--dart-define-from-file` JSON file or equivalent. For example:
+
+   ```sh
+   flutter build apk --debug --flavor dev --dart-define-from-file=/private/path/firebase-dev.json
+   ```
+
+   The file should contain those four `FIREBASE_...` keys and their values
+   from the Firebase project. Do not commit it. If any value is absent, ring
+   push initialization is skipped while camera preview and recording continue.
+3. Install `local_recorder/requirements.txt` on the always-on receiver. Provide
+   [Application Default Credentials](https://cloud.google.com/docs/authentication/provide-credentials-adc)
+   for a server identity permitted to send FCM messages, and set
+   `FIREBASE_PROJECT_ID` in the receiver service environment if the credentials
+   do not resolve the project. Keep credential files on the server, outside
+   the application and Git. Ensure the receiver can make outbound HTTPS
+   requests to `fcm.googleapis.com`.
+4. In each phone's camera recording settings, configure the receiver URL and
+   API key, sign in to the Aiwit account with access to that camera, and grant
+   notification permission. The app registers its Firebase installation ID
+   with `POST /push-devices`; it updates registration on resume and identifier
+   rotation. The receiver stores registrations in `push_devices.json` next to
+   `recorder.json`. Its `POST /push-devices` and
+   `DELETE /push-devices/{deviceId}` endpoints require the receiver bearer key.
+   The Android `doorbell_ring` notification channel uses high importance,
+   default sound, and vibration, subject to system settings. Tapping an alert
+   rechecks the signed-in camera catalog before opening the camera; the
+   microphone remains off until the user enables it.
+
+The FCM HTTP v1 request sends to an installation ID (`message.fid`), as in
+[Firebase's FID migration guide](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids).
+Delivery successes and error types are logged with event and local device IDs;
+invalid registrations are removed. Failed sends have no durable retry queue,
+so check receiver logs during initial setup. The receiver must be running and
+connected when a new ring occurs. Android force stop, notification permission,
+Do Not Disturb, battery policy, and network access can prevent or delay alerts.
+
+**Access boundary:** `api_token` is one household credential for all cameras
+configured on this receiver. The registration endpoint validates camera IDs
+against that configuration, but does not have individual user accounts or
+server-side per-user grants. Anyone holding this key can register for those
+cameras. The phone restricts its own registration and alert navigation to the
+signed-in Aiwit camera catalog; this is not a replacement for server access
+control. Restrict receiver access to a trusted LAN or private tunnel and use
+separate receiver credentials when independent authorization is required.
+
 ## Current HomeDroid receiver
 
 The running receiver is managed by HomeDroid at `192.168.0.197:8765`. Its

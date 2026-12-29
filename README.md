@@ -14,7 +14,7 @@ imports go through `lib/features/features.dart`, which exports
 `lib/features/doorbell/doorbell.dart`. Android's
 native camera bridge remains in `android/`.
 
-A Flutter application that acts as a remote control for the **Camtro** smart doorbell (also compatible with the Aiwit app).  The project is built using the **BLoC** pattern for state management and includes a live‑video stream, camera controls, push notifications, and multi‑environment configuration.
+A Flutter application that acts as a remote control for the **Camtro** smart doorbell (also compatible with the Aiwit app). The project uses **BLoC** state management and includes live video, camera controls, receiver-backed ring notifications, and multiple environments. Ring notifications require the Firebase and receiver setup below.
 
 ---
 
@@ -88,6 +88,23 @@ on. The receiver's account, Keychain entry, API key, and recordings are local
 machine data and are not part of the Git repository. Configure the receiver URL
 and API key again in the phone app when moving to a different computer.
 
+### Physical ring notifications
+
+The always-on receiver recognizes physical `RING` events, registers phones per
+camera, and sends high-priority FCM notifications. Follow the
+[receiver push setup](local_recorder/README.md#ring-push-setup) before relying on
+alerts. Firebase client values are supplied at build time; the server's Google
+credentials stay on the receiver. The repository contains neither. A build
+without Firebase values still supports video and local recording, but does not
+register for ring push.
+
+The receiver uses one household API key for its configured cameras. A phone
+with that key can register for any of those cameras; the app also checks the
+signed-in Aiwit camera catalog before registering and before opening a ring.
+This is not a per-user authorization service. Keep the receiver and its API key
+on a trusted LAN or private tunnel, and use separate receivers/keys where
+households need separate access.
+
 ---
 
 ## 🚀 Features
@@ -96,7 +113,7 @@ and API key again in the phone app when moving to a different computer.
 |---------|-------------|
 | Live Video | View real‑time video stream from Camtro.
 | Camera Controls | Zoom, tilt, light toggle, and more.
-| Push Notifications | Firebase Cloud Messaging integration.
+| Ring Notifications | Receiver-backed FCM alerts after Firebase setup; tap opens the authorized camera. |
 | Localization | i18n support via JSON files in `assets/i18n/`.
 | Testing | Unit tests included with `flutter_test`.
 | BLoC State Management | Clean architecture with feature‑based BLoC.

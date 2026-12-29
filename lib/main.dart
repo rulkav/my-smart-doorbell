@@ -5,6 +5,7 @@ import 'application.dart';
 import 'common/assets.dart';
 import 'common/services/services.dart';
 import 'common/widgets/widgets.dart';
+import 'features/doorbell/notifications/ring_notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,4 +22,7 @@ Future<void> main() async {
       ),
     ),
   );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    RingNotifications.instance.start();
+  });
 }

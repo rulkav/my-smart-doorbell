@@ -18,6 +18,7 @@ from Crypto.Cipher import AES
 from imageio_ffmpeg import get_ffmpeg_exe
 
 from recorder import CloudEventPoller, Clip, Config, EventQueue, JsonObjects, NalAssembler, event_type_from_message, mask, record_event, setup, start_viewer, unmask
+from push_notifications import PushNotifications, UnregisteredError
 
 
 def video_packet(payload: bytes, key: bytes, kind: int = 96) -> bytes:
@@ -29,6 +30,71 @@ def video_packet(payload: bytes, key: bytes, kind: int = 96) -> bytes:
 
 
 class RecorderTests(unittest.TestCase):
+    def test_push_endpoint_requires_auth_and_known_camera(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Config("account", "client", {"door": "Door"}, Path(folder), "secret")
+            pushes = PushNotifications(Path(folder) / "push.json", config.cameras, lambda *_: None)
+            server = start_viewer(config, "127.0.0.1", 0, pushes=pushes)
+            base = f"http://127.0.0.1:{server.server_port}/push-devices"
+            body = json.dumps({"deviceId": "phone", "fid": "a" * 32,
+                               "cameraIds": ["door"]}).encode()
+            try:
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(urllib.request.Request(base, data=body, method="POST"))
+                self.assertEqual(error.exception.code, 401)
+                headers = {"Authorization": "Bearer secret"}
+                with urllib.request.urlopen(urllib.request.Request(base, data=body,
+                        headers=headers, method="POST")) as response:
+                    self.assertEqual(response.status, 200)
+                self.assertIn("phone", pushes._devices)
+                bad = json.dumps({"deviceId": "other", "fid": "b" * 32,
+                                  "cameraIds": ["unknown"]}).encode()
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(urllib.request.Request(base, data=bad,
+                            headers=headers, method="POST"))
+                self.assertEqual(error.exception.code, 400)
+                with urllib.request.urlopen(urllib.request.Request(base + "/phone",
+                        headers=headers, method="DELETE")) as response:
+                    self.assertEqual(response.status, 200)
+                self.assertNotIn("phone", pushes._devices)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_push_registration_scopes_camera_and_survives_restart(self):
+        with tempfile.TemporaryDirectory() as folder:
+            delivered = []
+            path = Path(folder) / "push_devices.json"
+            pushes = PushNotifications(path, {"door": "Door", "hall": "Hall"},
+                                        lambda token, data: delivered.append((token, data)))
+            pushes.register("phone", "a" * 32, ["door"])
+            restarted = PushNotifications(path, {"door": "Door", "hall": "Hall"},
+                                           lambda token, data: delivered.append((token, data)))
+            restarted.send_ring("hall", "event-hall")
+            self.assertEqual(delivered, [])
+            restarted.send_ring("door", "event-door")
+            self.assertEqual(len(delivered), 1)
+            self.assertEqual(delivered[0][1]["eventId"], "event-door")
+            restarted.unregister("phone")
+            restarted.send_ring("door", "event-later")
+            self.assertEqual(len(delivered), 1)
+
+    def test_push_rejects_unknown_camera(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pushes = PushNotifications(Path(folder) / "push.json", {"door": "Door"})
+            with self.assertRaises(ValueError):
+                pushes.register("phone", "a" * 32, ["other"])
+
+    def test_unregistered_fid_is_removed_after_delivery_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "push.json"
+            pushes = PushNotifications(path, {"door": "Door"},
+                                        lambda *_: (_ for _ in ()).throw(UnregisteredError()))
+            pushes.register("phone", "a" * 32, ["door"])
+            pushes.send_ring("door", "event")
+            self.assertEqual(pushes._devices, {})
+            self.assertEqual(PushNotifications(path, {"door": "Door"})._devices, {})
+
     def test_empty_stream_stops_early_for_retry(self):
         with tempfile.TemporaryDirectory() as folder:
             config = Config("account", "client", {"camera": "Door"}, Path(folder), "secret")
@@ -111,6 +177,14 @@ class RecorderTests(unittest.TestCase):
         events.put(("ring", "camera"))
         events.put(("ring", "camera"))
         self.assertEqual(events.qsize(), 1)
+
+    def test_later_independent_ring_is_not_suppressed(self):
+        events = EventQueue()
+        with patch("recorder.time.monotonic", side_effect=[100, 100.5, 103]):
+            events.put(("ring", "camera"))
+            events.put(("ring", "camera"))
+            events.put(("ring", "camera"))
+        self.assertEqual(events.qsize(), 2)
 
     def test_camera_packets_become_playable_mp4(self):
         with tempfile.TemporaryDirectory() as folder:

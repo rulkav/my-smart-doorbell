@@ -179,7 +179,7 @@ class LiveControls extends StatelessWidget {
               icon: cameraAudioBlocked ? Icons.volume_off : Icons.volume_up,
               label: LocaleKeys.cameras_camera_audio.tr(),
               compact: compact,
-              selected: cameraAudioBlocked,
+              selected: !cameraAudioBlocked,
               onPressed: onAudioBlock,
             ),
           ),

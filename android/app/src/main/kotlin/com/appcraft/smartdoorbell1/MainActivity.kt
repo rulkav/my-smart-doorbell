@@ -98,8 +98,9 @@ class MainActivity : FlutterActivity() {
                                 result.error("MICROPHONE_DENIED", "Microphone permission is required.", null)
                             } else {
                                 val view = LiveVideoRegistry.current
+                                    ?: error("Live video view is not available.")
+                                view.startTalk()
                                 LiveVideoRegistry.talkRequested = true
-                                if (view != null) view.startTalk()
                                 result.success(null)
                             }
                         } catch (error: Throwable) {

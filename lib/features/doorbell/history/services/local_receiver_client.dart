@@ -214,6 +214,35 @@ class LocalReceiverClient {
     return response['apiToken'] as String;
   }
 
+  Future<void> registerPushDevice(
+    LocalReceiverSettings settings, {
+    required String deviceId,
+    required String fid,
+    required List<String> cameraIds,
+  }) async {
+    await _requestJson(
+      settings,
+      'push-devices',
+      method: 'POST',
+      body: jsonEncode({
+        'deviceId': deviceId,
+        'fid': fid,
+        'cameraIds': cameraIds,
+      }),
+    );
+  }
+
+  Future<void> unregisterPushDevice(
+    LocalReceiverSettings settings,
+    String deviceId,
+  ) async {
+    await _requestJson(
+      settings,
+      'push-devices/${Uri.encodeComponent(deviceId)}',
+      method: 'DELETE',
+    );
+  }
+
   Future<dynamic> _requestJson(
     LocalReceiverSettings settings,
     String path, {

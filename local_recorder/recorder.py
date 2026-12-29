@@ -30,6 +30,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from Crypto.Cipher import AES
+from push_notifications import PushNotifications
 
 
 LOG = logging.getLogger("local_recorder")
@@ -107,7 +108,7 @@ class JsonObjects:
 
 
 class EventQueue(queue.Queue[tuple[str, str]]):
-    """Drop duplicate socket/phone triggers for the same event within 10 s."""
+    """Drop adjacent duplicate triggers while allowing later button presses."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -120,7 +121,8 @@ class EventQueue(queue.Queue[tuple[str, str]]):
     def put(self, item: tuple[str, str], block: bool = True, timeout: float | None = None) -> None:
         with self._seen_lock:
             now = time.monotonic()
-            if now - self._seen.get(item, 0) < 10:
+            window = 2 if item[0] == "ring" else 10
+            if now - self._seen.get(item, 0) < window:
                 return
             self._seen[item] = now
             self._sources.setdefault(item, []).append(False)
@@ -129,7 +131,8 @@ class EventQueue(queue.Queue[tuple[str, str]]):
     def put_realtime(self, item: tuple[str, str]) -> None:
         with self._seen_lock:
             elapsed = time.monotonic()
-            if elapsed - self._realtime_seen.get(item, 0) < 10 or elapsed - self._seen.get(item, 0) < 10:
+            window = 2 if item[0] == "ring" else 10
+            if elapsed - self._realtime_seen.get(item, 0) < window or elapsed - self._seen.get(item, 0) < window:
                 return
             self._seen[item] = elapsed
             self._realtime_seen[item] = elapsed
@@ -696,8 +699,10 @@ class Clip:
         self.base.with_suffix(".json").write_text(json.dumps(metadata, indent=2))
 
 
-def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Queue[tuple[str, str]] | None = None) -> ThreadingHTTPServer:
+def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Queue[tuple[str, str]] | None = None,
+                 pushes: PushNotifications | None = None) -> ThreadingHTTPServer:
     token = config.api_token
+    pushes = pushes or PushNotifications((config.path or config.output_dir / "recorder.json").with_name("push_devices.json"), config.cameras)
     directory_lock = threading.Lock()
     pair_lock = threading.Lock()
     pair_state: dict[str, object] = {"code": None, "expires": 0.0, "attempts": 0}
@@ -711,7 +716,22 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
             return False
 
         def do_POST(self) -> None:
-            if urllib.parse.urlsplit(self.path).path == "/pair":
+            route = urllib.parse.urlsplit(self.path).path
+            if route == "/push-devices":
+                if not self._authorized():
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > 8192:
+                        raise ValueError
+                    payload = json.loads(self.rfile.read(length))
+                    pushes.register(payload["deviceId"], payload["fid"], payload["cameraIds"])
+                except (ValueError, KeyError, TypeError):
+                    self._reply(400, "text/plain", b"Invalid push registration")
+                    return
+                self._reply(200, "application/json", b'{"registered":true}')
+                return
+            if route == "/pair":
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     if length <= 0 or length > 128:
@@ -736,7 +756,7 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
                     return
                 self._reply(200, "application/json", json.dumps({"apiToken": token}).encode())
                 return
-            if urllib.parse.urlsplit(self.path).path != "/trigger":
+            if route != "/trigger":
                 self._reply(404, "text/plain", b"Not found")
                 return
             if not self._authorized():
@@ -761,6 +781,16 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
             trigger_events.put((event_type, camera))
             LOG.info("Received local %s trigger for %s", event_type, camera)
             self._reply(202, "application/json", b'{"queued":true}')
+
+        def do_DELETE(self) -> None:
+            route = urllib.parse.urlsplit(self.path).path
+            if not route.startswith("/push-devices/"):
+                self._reply(404, "text/plain", b"Not found")
+                return
+            if not self._authorized():
+                return
+            pushes.unregister(urllib.parse.unquote(route.removeprefix("/push-devices/")))
+            self._reply(200, "application/json", b'{"registered":false}')
 
         def do_PUT(self) -> None:
             route = urllib.parse.urlsplit(self.path).path
@@ -1004,7 +1034,15 @@ def serve_discovery(stop: threading.Event, viewer_port: int) -> None:
 
 def run(config: Config, host: str, port: int) -> None:
     events: queue.Queue[tuple[str, str]] = EventQueue()
-    server = start_viewer(config, host, port, events)
+    pushes = PushNotifications((config.path or config.output_dir / "recorder.json").with_name("push_devices.json"), config.cameras)
+    server = start_viewer(config, host, port, events, pushes)
+    push_queue: queue.Queue[tuple[str, str]] = queue.Queue()
+    def deliver_pushes() -> None:
+        while True:
+            camera, event_id = push_queue.get()
+            pushes.send_ring(camera, event_id)
+    threading.Thread(target=deliver_pushes, name="ring-push", daemon=True).start()
+    last_ring_push: dict[str, float] = {}
     stop = threading.Event()
     if config.lan_auto_pairing:
         threading.Thread(target=serve_discovery, args=(stop, port), daemon=True).start()
@@ -1038,6 +1076,9 @@ def run(config: Config, host: str, port: int) -> None:
                     if camera not in config.cameras:
                         LOG.warning("Ignoring event for unknown camera %r", camera)
                         continue
+                    if event_type == "ring" and time.monotonic() - last_ring_push.get(camera, 0) >= 2:
+                        last_ring_push[camera] = time.monotonic()
+                        push_queue.put((camera, uuid.uuid4().hex))
                     try:
                         if event_type == "probe":
                             session.request("wakeup", {"udid": config.client_id, "peer": camera, "flag": 1})

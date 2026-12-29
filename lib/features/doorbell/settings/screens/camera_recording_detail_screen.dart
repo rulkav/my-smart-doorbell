@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/common/di/injector_module.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/models/local_receiver_settings.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/services/local_receiver_client.dart';
+import 'package:my_smart_door_bell/features/doorbell/notifications/ring_notifications.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/models/receiver_defaults.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/services/camera_settings_selection_store.dart';
 import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
@@ -120,6 +121,7 @@ class _CameraRecordingDetailScreenState
           outputDir: actualDir,
         ),
       );
+      await RingNotifications.instance.syncRegistration();
       if (mounted) {
         _directory.text = actualDir;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -247,202 +249,208 @@ class _CameraRecordingDetailScreenState
           ? const Center(child: CircularProgressIndicator())
           : selection == null
           ? Center(child: Text(LocaleKeys.recording_settings_no_camera.tr()))
-          : Form(
-              key: _formKey,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: ListView(
-                    padding: const EdgeInsets.all(24),
-                    children: [
-                      Text(LocaleKeys.recording_settings_server_help.tr()),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _autoConnecting ? null : _autoConnect,
-                        icon: _autoConnecting
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.wifi_find),
-                        label: Text(
-                          LocaleKeys.recording_settings_auto_connect.tr(),
+          : SafeArea(
+              child: Form(
+                key: _formKey,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: ListView(
+                      padding: const EdgeInsets.all(24),
+                      children: [
+                        Text(LocaleKeys.recording_settings_server_help.tr()),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: _autoConnecting ? null : _autoConnect,
+                          icon: _autoConnecting
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.wifi_find),
+                          label: Text(
+                            LocaleKeys.recording_settings_auto_connect.tr(),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(LocaleKeys.recording_settings_auto_help.tr()),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: _defaults == null
-                            ? null
-                            : () {
-                                _url.text = _defaults!.url;
-                                _directory.text = _defaults!.directoryFor(
-                                  selection.folder,
-                                );
-                              },
-                        icon: const Icon(Icons.dns_outlined),
-                        label: Text(
-                          LocaleKeys.recording_settings_use_homedroid.tr(),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      TextFormField(
-                        controller: _url,
-                        keyboardType: TextInputType.url,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: LocaleKeys.recording_settings_receiver_url
-                              .tr(),
-                          hintText: _defaults?.url,
-                          border: const OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          final uri = Uri.tryParse(value?.trim() ?? '');
-                          return uri != null &&
-                                  uri.hasAuthority &&
-                                  (uri.scheme == 'http' ||
-                                      uri.scheme == 'https')
+                        const SizedBox(height: 8),
+                        Text(LocaleKeys.recording_settings_auto_help.tr()),
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: _defaults == null
                               ? null
-                              : LocaleKeys.recording_settings_invalid_url.tr();
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      Text(LocaleKeys.recording_settings_url_help.tr()),
-                      const SizedBox(height: 20),
-                      TextFormField(
-                        controller: _token,
-                        obscureText: !_showToken,
-                        textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(
-                          labelText: LocaleKeys.recording_settings_access_key
-                              .tr(),
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            tooltip: _showToken
-                                ? LocaleKeys.recording_settings_hide_key.tr()
-                                : LocaleKeys.recording_settings_show_key.tr(),
-                            icon: Icon(
-                              _showToken
-                                  ? Icons.visibility_off
-                                  : Icons.visibility,
-                            ),
-                            onPressed: () =>
-                                setState(() => _showToken = !_showToken),
+                              : () {
+                                  _url.text = _defaults!.url;
+                                  _directory.text = _defaults!.directoryFor(
+                                    selection.folder,
+                                  );
+                                },
+                          icon: const Icon(Icons.dns_outlined),
+                          label: Text(
+                            LocaleKeys.recording_settings_use_homedroid.tr(),
                           ),
                         ),
-                        validator: (value) =>
-                            value == null || value.trim().isEmpty
-                            ? LocaleKeys.recording_settings_key_required.tr()
-                            : null,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(LocaleKeys.recording_settings_key_help.tr()),
-                      const SizedBox(height: 4),
-                      SelectableText(
-                        LocaleKeys.recording_settings_key_path.tr(),
-                      ),
-                      if (_token.text.isNotEmpty)
-                        Text(LocaleKeys.recording_settings_key_saved.tr()),
-                      const SizedBox(height: 16),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                LocaleKeys.recording_settings_pair_title.tr(),
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                LocaleKeys.recording_settings_pair_help.tr(),
-                              ),
-                              const SizedBox(height: 8),
-                              const SelectableText(
-                                'http://127.0.0.1:8765/pair',
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: _pairCode,
-                                keyboardType: TextInputType.number,
-                                maxLength: 8,
-                                decoration: InputDecoration(
-                                  labelText: LocaleKeys
-                                      .recording_settings_pair_code
-                                      .tr(),
-                                  border: const OutlineInputBorder(),
-                                ),
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: _pairing ? null : _pair,
-                                icon: _pairing
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.link),
-                                label: Text(
-                                  LocaleKeys.recording_settings_pair_action
-                                      .tr(),
-                                ),
-                              ),
-                            ],
+                        const SizedBox(height: 24),
+                        TextFormField(
+                          controller: _url,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: LocaleKeys
+                                .recording_settings_receiver_url
+                                .tr(),
+                            hintText: _defaults?.url,
+                            border: const OutlineInputBorder(),
                           ),
+                          validator: (value) {
+                            final uri = Uri.tryParse(value?.trim() ?? '');
+                            return uri != null &&
+                                    uri.hasAuthority &&
+                                    (uri.scheme == 'http' ||
+                                        uri.scheme == 'https')
+                                ? null
+                                : LocaleKeys.recording_settings_invalid_url
+                                      .tr();
+                          },
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      TextFormField(
-                        controller: _directory,
-                        textInputAction: TextInputAction.done,
-                        onFieldSubmitted: (_) => _save(),
-                        decoration: InputDecoration(
-                          labelText: LocaleKeys.recording_settings_directory
-                              .tr(),
-                          hintText: _defaults?.directoryFor(selection.folder),
-                          border: const OutlineInputBorder(),
-                          helperText: LocaleKeys
-                              .recording_settings_directory_help
-                              .tr(),
-                          helperMaxLines: 2,
-                        ),
-                        validator: (value) =>
-                            value != null && value.trim().startsWith('/')
-                            ? null
-                            : LocaleKeys.recording_settings_invalid_directory
-                                  .tr(),
-                      ),
-                      if (_error != null) ...[
+                        const SizedBox(height: 8),
+                        Text(LocaleKeys.recording_settings_url_help.tr()),
                         const SizedBox(height: 20),
-                        Text(
-                          _error!,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+                        TextFormField(
+                          controller: _token,
+                          obscureText: !_showToken,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: LocaleKeys.recording_settings_access_key
+                                .tr(),
+                            border: const OutlineInputBorder(),
+                            suffixIcon: IconButton(
+                              tooltip: _showToken
+                                  ? LocaleKeys.recording_settings_hide_key.tr()
+                                  : LocaleKeys.recording_settings_show_key.tr(),
+                              icon: Icon(
+                                _showToken
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                              onPressed: () =>
+                                  setState(() => _showToken = !_showToken),
+                            ),
                           ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? LocaleKeys.recording_settings_key_required.tr()
+                              : null,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(LocaleKeys.recording_settings_key_help.tr()),
+                        const SizedBox(height: 4),
+                        SelectableText(
+                          LocaleKeys.recording_settings_key_path.tr(),
+                        ),
+                        if (_token.text.isNotEmpty)
+                          Text(LocaleKeys.recording_settings_key_saved.tr()),
+                        const SizedBox(height: 16),
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  LocaleKeys.recording_settings_pair_title.tr(),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  LocaleKeys.recording_settings_pair_help.tr(),
+                                ),
+                                const SizedBox(height: 8),
+                                const SelectableText(
+                                  'http://127.0.0.1:8765/pair',
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: _pairCode,
+                                  keyboardType: TextInputType.number,
+                                  maxLength: 8,
+                                  decoration: InputDecoration(
+                                    labelText: LocaleKeys
+                                        .recording_settings_pair_code
+                                        .tr(),
+                                    border: const OutlineInputBorder(),
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _pairing ? null : _pair,
+                                  icon: _pairing
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.link),
+                                  label: Text(
+                                    LocaleKeys.recording_settings_pair_action
+                                        .tr(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        TextFormField(
+                          controller: _directory,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => _save(),
+                          decoration: InputDecoration(
+                            labelText: LocaleKeys.recording_settings_directory
+                                .tr(),
+                            hintText: _defaults?.directoryFor(selection.folder),
+                            border: const OutlineInputBorder(),
+                            helperText: LocaleKeys
+                                .recording_settings_directory_help
+                                .tr(),
+                            helperMaxLines: 2,
+                          ),
+                          validator: (value) =>
+                              value != null && value.trim().startsWith('/')
+                              ? null
+                              : LocaleKeys.recording_settings_invalid_directory
+                                    .tr(),
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 20),
+                          Text(
+                            _error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 28),
+                        FilledButton.icon(
+                          onPressed: _saving ? null : _save,
+                          icon: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.save_outlined),
+                          label: Text(LocaleKeys.recording_settings_save.tr()),
                         ),
                       ],
-                      const SizedBox(height: 28),
-                      FilledButton.icon(
-                        onPressed: _saving ? null : _save,
-                        icon: _saving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.save_outlined),
-                        label: Text(LocaleKeys.recording_settings_save.tr()),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
