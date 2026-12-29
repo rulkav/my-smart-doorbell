@@ -62,8 +62,19 @@ class RecorderTests(unittest.TestCase):
         events = EventQueue()
         events.put_realtime(("motion", "camera"))
         self.assertEqual(events.get_nowait(), ("motion", "camera"))
+        self.assertTrue(events.take_source(("motion", "camera")))
         events.put_index(("motion", "camera"), datetime.now(timezone.utc) + timedelta(seconds=25))
         self.assertTrue(events.empty())
+
+    def test_event_index_retries_a_failed_realtime_capture(self):
+        events = EventQueue()
+        item = ("motion", "camera")
+        events.put_realtime(item)
+        self.assertEqual(events.get_nowait(), item)
+        events.mark_failed(item, events.take_source(item))
+        events.put_index(item, datetime.now(timezone.utc) + timedelta(seconds=25))
+        self.assertEqual(events.get_nowait(), item)
+        self.assertFalse(events.take_source(item))
 
     def test_event_index_baseline_and_new_motion(self):
         with tempfile.TemporaryDirectory() as folder:

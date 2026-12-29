@@ -115,6 +115,7 @@ class EventQueue(queue.Queue[tuple[str, str]]):
         self._seen_lock = threading.Lock()
         self._realtime_events: dict[tuple[str, str], list[datetime]] = {}
         self._realtime_seen: dict[tuple[str, str], float] = {}
+        self._sources: dict[tuple[str, str], list[bool]] = {}
 
     def put(self, item: tuple[str, str], block: bool = True, timeout: float | None = None) -> None:
         with self._seen_lock:
@@ -122,19 +123,32 @@ class EventQueue(queue.Queue[tuple[str, str]]):
             if now - self._seen.get(item, 0) < 10:
                 return
             self._seen[item] = now
-        super().put(item, block=block, timeout=timeout)
+            self._sources.setdefault(item, []).append(False)
+            super().put(item, block=block, timeout=timeout)
 
     def put_realtime(self, item: tuple[str, str]) -> None:
         with self._seen_lock:
             elapsed = time.monotonic()
-            if elapsed - self._realtime_seen.get(item, 0) < 10:
+            if elapsed - self._realtime_seen.get(item, 0) < 10 or elapsed - self._seen.get(item, 0) < 10:
                 return
+            self._seen[item] = elapsed
             self._realtime_seen[item] = elapsed
             now = datetime.now(timezone.utc)
             previous = self._realtime_events.get(item, [])
             self._realtime_events[item] = [date for date in previous if (now - date).total_seconds() < 180]
             self._realtime_events[item].append(now)
-        self.put(item)
+            self._sources.setdefault(item, []).append(True)
+            super().put(item)
+
+    def take_source(self, item: tuple[str, str]) -> bool:
+        with self._seen_lock:
+            sources = self._sources.get(item, [])
+            if not sources:
+                return False
+            realtime = sources.pop(0)
+            if not sources:
+                self._sources.pop(item, None)
+            return realtime
 
     def put_index(self, item: tuple[str, str], clip_time: datetime | None) -> None:
         with self._seen_lock:
@@ -147,6 +161,15 @@ class EventQueue(queue.Queue[tuple[str, str]]):
                     LOG.info("Skipped event-index duplicate for %s", item[0])
                     return
         self.put(item)
+
+    def mark_failed(self, item: tuple[str, str], realtime: bool) -> None:
+        """Allow the event index to retry a realtime trigger without video."""
+        with self._seen_lock:
+            if realtime:
+                pending = self._realtime_events.get(item, [])
+                if pending:
+                    pending.pop(0)
+            self._seen.pop(item, None)
 
 
 class CloudEventPoller:
@@ -937,7 +960,7 @@ def setup(path: Path, manual: bool = False) -> None:
     print(f"Configured {len(cameras)} camera(s). Settings: {path}")
 
 
-def record_event(session: CommandSession, config: Config, camera: str, event_type: str) -> None:
+def record_event(session: CommandSession, config: Config, camera: str, event_type: str) -> bool:
     fields = {"udid": config.client_id, "peer": camera}
     failed_metadata: Path | None = None
     attempts = 2 if event_type in ("ring", "motion") else 1
@@ -953,10 +976,11 @@ def record_event(session: CommandSession, config: Config, camera: str, event_typ
         if failed_metadata is not None:
             failed_metadata.unlink(missing_ok=True)
         if output is not None:
-            return
+            return True
         failed_metadata = clip.base.with_suffix(".json")
         if attempt + 1 < attempts:
             LOG.warning("Retrying %s capture after the camera returned no video", event_type)
+    return False
 
 
 def serve_discovery(stop: threading.Event, viewer_port: int) -> None:
@@ -1010,6 +1034,7 @@ def run(config: Config, host: str, port: int) -> None:
                         event_type, camera = events.get(timeout=1)
                     except queue.Empty:
                         continue
+                    realtime = events.take_source((event_type, camera))
                     if camera not in config.cameras:
                         LOG.warning("Ignoring event for unknown camera %r", camera)
                         continue
@@ -1017,8 +1042,10 @@ def run(config: Config, host: str, port: int) -> None:
                         if event_type == "probe":
                             session.request("wakeup", {"udid": config.client_id, "peer": camera, "flag": 1})
                             continue
-                        record_event(session, config, camera, event_type)
+                        if not record_event(session, config, camera, event_type):
+                            events.mark_failed((event_type, camera), realtime)
                     except Exception:
+                        events.mark_failed((event_type, camera), realtime)
                         LOG.exception("Could not record %s for %s", event_type, camera)
             except Exception:
                 LOG.exception("Could not connect to vendor event service")
