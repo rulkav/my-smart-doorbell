@@ -55,3 +55,14 @@ The current camera state was restored after these tests. A physical trigger
 test, connection-loss test, and persistence across a camera restart have not
 been performed. Automated tests use fake API and command clients for request
 ordering, encoding, and error handling.
+
+## Settings menu split follow-up
+
+The camera settings navigation was split into **Connect to device**, **File
+save path**, and doorbell-only **Doorbell Camera Settings** pages. For this
+change, `flutter analyze` passed without diagnostics, all 26
+`flutter test test/features/doorbell` tests passed, `git diff --check`
+passed, and `flutter build apk --debug --flavor dev` passed. These checks do
+not cover on-device navigation, keyboard layout, receiver pairing, or changing
+the output directory in the new pages; those interactions remain to be
+verified on a phone.

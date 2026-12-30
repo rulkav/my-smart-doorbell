@@ -68,9 +68,25 @@ abstract class LocaleKeys {
   static const cameras_fullscreen_exit = 'cameras.fullscreen_exit';
   static const cameras_microphone = 'cameras.microphone';
   static const cameras = 'cameras';
-
   static const recording_settings_title = 'recording_settings.title';
   static const recording_settings_intro = 'recording_settings.intro';
+  static const recording_settings_camera_hint =
+      'recording_settings.camera_hint';
+  static const recording_settings_connect_title =
+      'recording_settings.connect_title';
+  static const recording_settings_connect_hint =
+      'recording_settings.connect_hint';
+  static const recording_settings_connect_intro =
+      'recording_settings.connect_intro';
+  static const recording_settings_connect_first =
+      'recording_settings.connect_first';
+  static const recording_settings_path_title = 'recording_settings.path_title';
+  static const recording_settings_path_hint = 'recording_settings.path_hint';
+  static const recording_settings_path_intro = 'recording_settings.path_intro';
+  static const recording_settings_device_title =
+      'recording_settings.device_title';
+  static const recording_settings_device_hint =
+      'recording_settings.device_hint';
   static const recording_settings_server_help =
       'recording_settings.server_help';
   static const recording_settings_receiver_url =
@@ -80,8 +96,6 @@ abstract class LocaleKeys {
   static const recording_settings_save = 'recording_settings.save';
   static const recording_settings_cancel = 'recording_settings.cancel';
   static const recording_settings_saved = 'recording_settings.saved';
-  static const recording_settings_camera_hint =
-      'recording_settings.camera_hint';
   static const recording_settings_no_camera = 'recording_settings.no_camera';
   static const recording_settings_load_failed =
       'recording_settings.load_failed';

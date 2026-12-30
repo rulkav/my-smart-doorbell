@@ -126,20 +126,24 @@ Recorded clips in Events have a seek bar with elapsed and total time. Drag or
 tap the bar to seek; its position follows the video player during playback and
 returns to the confirmed position if seeking fails.
 
-Open **Recording settings → Front doorbell → Doorbell Camera Settings** for the
-camera's **Info**, **More Settings**, and **Device Sharing** tabs. Info reads
-available battery, signal, ringer volume, time zone, serial, MAC, and firmware
-values. More Settings reads the camera's motion and human detection values,
-motion and ring alerts, human bounding box, and detection accuracy. The
-**Human Detection Zones** row opens a separate 24 × 18 grid editor over the
-Android live camera view. Delete, Reverse, Eraser, and Save edit the grid.
+Open **Settings → Front doorbell** for a camera menu. **Connect to device**
+configures the local receiver address and pairing; **File save path** sets its
+recording directory after the receiver is connected. **Doorbell Camera
+Settings** opens the camera's **Info**, **More Settings**, and **Device
+Sharing** tabs. This camera settings entry appears for the doorbell only.
+Info reads available battery, signal, ringer volume, time zone, serial, MAC,
+and firmware values. More Settings reads the camera's motion and human
+detection values, motion and ring alerts, human bounding box, and detection
+accuracy. The **Human Detection Zones** row opens a separate 24 × 18 grid
+editor over the Android live camera view. Delete, Reverse, Eraser, and Save
+edit the grid.
 Controls load from Aiwit on opening and require a confirmed write and readback;
 an unsuccessful change restores the last confirmed state. Device Sharing shows
 the owner and the current share records. Inviting or removing people is not
 available from Home Cameras yet.
 
-The camera settings are distinct from the local receiver's recording folder
-and server settings. The zone editor requires Android live video and a camera
+The camera settings are distinct from the local receiver's connection and
+recording directory. The zone editor requires Android live video and a camera
 that returns Aiwit's 24 × 18 grid format.
 
 ---

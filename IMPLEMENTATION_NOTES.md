@@ -37,6 +37,14 @@ setup. No server credential belongs in the app.
 
 ## Doorbell video and camera settings
 
+The Settings screen lists connected cameras. Selecting one opens a small menu:
+**Connect to device** for the receiver URL, token or pairing, and automatic
+connection; **File save path** for its output directory; and, for the front
+doorbell only, **Doorbell Camera Settings** for Aiwit device controls. The
+first two pages keep the selected camera's receiver settings. File save path
+requires a configured receiver before its Save button is enabled. The living
+room entry has the receiver pages but no doorbell device controls.
+
 The Events recording screen now listens to the video player's position and
 duration. While a user drags the seek bar, the displayed position is held at
 the selected time; once `seekTo` completes, it follows the actual player again.
