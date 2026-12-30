@@ -66,3 +66,15 @@ passed, and `flutter build apk --debug --flavor dev` passed. These checks do
 not cover on-device navigation, keyboard layout, receiver pairing, or changing
 the output directory in the new pages; those interactions remain to be
 verified on a phone.
+
+## Landscape detection zone editor
+
+Rotating the Human Detection Zones screen to landscape expands the camera
+image and 24 × 18 selection grid to the available screen area. Back, zone
+enable, Delete, Reverse, Eraser, and Save remain available as overlays. The
+screen restores portrait orientation and system bars when closed.
+
+`flutter analyze`, all 26 `flutter test test/features/doorbell` tests,
+`flutter build apk --debug --flavor dev`, and `git diff --check` passed.
+The landscape layout and native video surface still need a visual check on a
+physical device.
