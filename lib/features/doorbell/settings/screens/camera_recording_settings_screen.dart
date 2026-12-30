@@ -51,8 +51,17 @@ class _CameraRecordingSettingsScreenState
   }
 
   void _openCamera(AiwitDevice device, String title, String folder) {
+    final session = _catalog?.session;
+    if (session == null) {
+      return;
+    }
     InjectorModule.locator<CameraSettingsSelectionStore>().select(
-      CameraSettingsSelection(device: device, title: title, folder: folder),
+      CameraSettingsSelection(
+        device: device,
+        session: session,
+        title: title,
+        folder: folder,
+      ),
     );
     context.push(cameraRecordingSettingsRoute);
   }

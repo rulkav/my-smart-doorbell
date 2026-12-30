@@ -34,3 +34,45 @@ setup. No server credential belongs in the app.
 - The firmware's simultaneous send and receive support cannot be proven from the relay code. A two-person call on the physical intercom must confirm full duplex, echo behavior, and video continuity.
 - Actual button event delivery, Android background/terminated/locked behavior, sound and vibration, three-button and gesture navigation, and keyboard behavior require device tests. iOS push needs APNs configuration and an iOS device check. User force stop and system notification restrictions remain platform limits.
 - Delivery is logged and invalid registrations are pruned; failed sends are not durably retried. A receiver restart during an event may lose that push.
+
+## Doorbell video and camera settings
+
+The Events recording screen now listens to the video player's position and
+duration. While a user drags the seek bar, the displayed position is held at
+the selected time; once `seekTo` completes, it follows the actual player again.
+Playback can restart at zero after reaching the end. A failed seek displays an
+error and returns to the player's confirmed position.
+
+The Aiwit 2.6.2 Android app on the connected RMX2063 showed **Info**, **Motion
+Settings**, and **Device Sharing**. Motion Settings exposed Motion Detection,
+Motion Alert, Ring Alert, Human Detection, Human Bounding Box, accuracy, and
+Human Detection Zones. Its zone editor used a 24 × 18 grid over the camera
+image. The installed APK supplied the request and command formats used below.
+The camera settings service reads current values each time the screen opens,
+then verifies writes with a fresh read. A failed write leaves or restores the
+last confirmed UI state.
+
+| Operation | Aiwit transport and data |
+| --- | --- |
+| Device information and motion properties | `GET /app_group/list_v2/{session_id}/{client_id}` and `GET /device_property/{device_sn}`; the latter contains `properties`. |
+| Motion properties | Command socket `save-property`, then `set-property`, each with `udid`, `peer`, and `properties`; `POST /app_update_property` with `session_id`, `device_sn`, and changed fields. A `set-property` acknowledgement must have `err_no = 0`, followed by a matching server readback. |
+| Ring and motion alerts | `GET /set_notification_v2/{session_id}/{device_sn}/{flags}`. Bit 1 is ring; bit 2 is motion. |
+| Detection zones | `GET /get_detection_area/{session_id}/{device_sn}` returns `content.monitor_range`. `POST /detection_area` sends form fields `session_id`, `device_sn`, and JSON `monitor_range`; a successful response is followed by socket `set-property`. |
+| Sharing list | `GET /app_group/share_record/{session_id}/{device_sn}` returns the current records. |
+
+For the observed camera variant, `PIR` uses 0 for motion off, 2 for motion on,
+and 130 for motion plus human detection. The human switch also writes
+`motion_enable` where that property is exposed. `nn_label` controls the human
+bounding box and `nn_sens` is an integer accuracy value from 15 to 50. The
+zone object is `{enable, list, width:24, height:18}`. The 432 cells are encoded
+row by row as 108 uppercase hexadecimal characters, most significant bit
+first. Unsupported grid dimensions are rejected rather than converted to this
+format.
+
+The APK also contains other camera variants and sharing write endpoints. They
+are not exposed as controls for this camera without a verified response and
+readback path. On an authenticated RMX2063, Home Cameras read device and sharing
+data, applied and restored Motion Alert and Human Bounding Box, and saved then
+restored a single grid cell. The zone editor showed the live camera image.
+Physical motion triggering, connection loss, and persistence after a camera
+restart remain untested.

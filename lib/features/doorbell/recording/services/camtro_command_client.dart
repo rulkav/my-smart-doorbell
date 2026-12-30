@@ -35,6 +35,7 @@ class CamtroCommandClient {
     _cameraId = cameraId;
     final socket = _socket!;
     final reader = _reader!;
+    final responseFuture = reader.next(command, const Duration(seconds: 15));
     socket.add(
       utf8.encode(
         jsonEncode({
@@ -46,9 +47,13 @@ class CamtroCommandClient {
       ),
     );
     await socket.flush();
-    final response = await reader.next(command, const Duration(seconds: 15));
+    final response = await responseFuture;
     _logResponse(command, response);
-    if (response['err_no'] != 0) {
+    // Aiwit proceeds from save-property on receipt of the response even when
+    // that response omits err_no. Settings also require a fresh server read
+    // after set-property before the UI accepts a changed value.
+    if (response['err_no'] != 0 &&
+        !(command == 'save-property' && response['err_no'] == null)) {
       throw StateError('$command failed: ${response['err_no']}');
     }
     _startKeepalive();
@@ -254,8 +259,18 @@ class _JsonObjectReader {
       throw StateError('A command response is already pending.');
     }
     _pendingCommand = command;
-    _pending = Completer<Map<String, dynamic>>();
-    return _pending!.future.timeout(timeout);
+    final pending = Completer<Map<String, dynamic>>();
+    _pending = pending;
+    return pending.future.timeout(
+      timeout,
+      onTimeout: () {
+        if (identical(_pending, pending)) {
+          _pending = null;
+          _pendingCommand = null;
+        }
+        throw TimeoutException('Timed out waiting for $command.');
+      },
+    );
   }
 
   void _drain() {

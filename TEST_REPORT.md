@@ -29,3 +29,29 @@ values or server credentials and does not demonstrate delivery of a live push.
 No scenario requiring a physical button, two-way conversation, real Firebase
 delivery, or visual system-inset inspection is marked as passed by the automated
 checks alone.
+
+## Playback and camera settings follow-up
+
+The new seek, device settings, and zone changes were checked separately from
+the earlier notification work above:
+
+| Check | Result |
+| --- | --- |
+| `flutter analyze` | Passed with no diagnostics. |
+| `flutter test test/features/doorbell` | 26 passed, including seek, zone encoding, property write and readback tests. |
+| `flutter test` | 37 passed across the full project suite. |
+| `flutter build apk --debug --flavor dev` | Passed; `build/app/outputs/flutter-apk/app-dev-debug.apk`. |
+| `git diff --check` | Passed. |
+
+The Aiwit UI and installed APK were inspected on an authenticated RMX2063.
+Aiwit Motion Alert and Human Bounding Box were toggled and restored there.
+On the same phone, Home Cameras loaded the camera Info and Motion Settings
+values and the Device Sharing records. In Home Cameras, Motion Alert and Human
+Bounding Box were each switched off and back on, with the original enabled
+state visible after a server refresh. The zone editor displayed the live camera
+image and saved grid. One cell was added, saved, and still present after
+reopening; it was then erased and the original grid confirmed after reopening.
+The current camera state was restored after these tests. A physical trigger
+test, connection-loss test, and persistence across a camera restart have not
+been performed. Automated tests use fake API and command clients for request
+ordering, encoding, and error handling.

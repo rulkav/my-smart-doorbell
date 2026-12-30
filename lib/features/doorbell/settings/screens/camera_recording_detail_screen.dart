@@ -5,6 +5,7 @@ import 'package:my_smart_door_bell/features/doorbell/history/models/local_receiv
 import 'package:my_smart_door_bell/features/doorbell/history/services/local_receiver_client.dart';
 import 'package:my_smart_door_bell/features/doorbell/notifications/ring_notifications.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/models/receiver_defaults.dart';
+import 'package:my_smart_door_bell/features/doorbell/settings/screens/doorbell_camera_settings_screen.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/services/camera_settings_selection_store.dart';
 import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
 
@@ -258,6 +259,24 @@ class _CameraRecordingDetailScreenState
                     child: ListView(
                       padding: const EdgeInsets.all(24),
                       children: [
+                        if (selection.folder == 'doorbell') ...[
+                          ListTile(
+                            leading: const Icon(Icons.tune),
+                            title: const Text('Doorbell Camera Settings'),
+                            subtitle: const Text(
+                              'Motion, zones and device information',
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => DoorbellCameraSettingsScreen(
+                                  selection: selection,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Divider(),
+                        ],
                         Text(LocaleKeys.recording_settings_server_help.tr()),
                         const SizedBox(height: 12),
                         FilledButton.icon(

@@ -57,26 +57,8 @@ class AiwitApi {
   /// Loads the devices bound to the signed-in Aiwit account. The official
   /// client exposes the P2P camera identifier as `device_sn`.
   Future<List<AiwitDevice>> devices(AiwitSession session) async {
-    final reply = await _get(
-      '$_baseUrl/app_group/list_v2/${Uri.encodeComponent(session.id)}/${Uri.encodeComponent(session.clientId)}',
-      clientId: session.clientId,
-    );
-    final response = reply.body;
-    if (response['resultCode'] != 0 || response['content'] is! Map) {
-      throw StateError(
-        'Aiwit device list failed (HTTP ${reply.statusCode}, '
-        'code ${response['resultCode'] ?? 'missing'}): '
-        '${response['msg'] ?? 'No server message'}',
-      );
-    }
-    final content = Map<String, dynamic>.from(response['content'] as Map);
-    final list = content['list'];
-    if (list is! List) {
-      return const [];
-    }
+    final list = await deviceRecords(session);
     return list
-        .whereType<Map>()
-        .map(Map<String, dynamic>.from)
         .map((device) {
           final cameraId = device['device_sn']?.toString().trim() ?? '';
           final name = device['alias']?.toString().trim().isNotEmpty == true
@@ -99,6 +81,127 @@ class AiwitApi {
         })
         .where((device) => device.cameraId.isNotEmpty)
         .toList(growable: false);
+  }
+
+  Future<List<Map<String, dynamic>>> deviceRecords(AiwitSession session) async {
+    final reply = await _get(
+      '$_baseUrl/app_group/list_v2/${Uri.encodeComponent(session.id)}/${Uri.encodeComponent(session.clientId)}',
+      clientId: session.clientId,
+    );
+    final response = reply.body;
+    if (response['resultCode'] != 0 || response['content'] is! Map) {
+      throw StateError(
+        'Aiwit device list failed (HTTP ${reply.statusCode}, '
+        'code ${response['resultCode'] ?? 'missing'}): '
+        '${response['msg'] ?? 'No server message'}',
+      );
+    }
+    final content = Map<String, dynamic>.from(response['content'] as Map);
+    final list = content['list'];
+    if (list is! List) {
+      return const [];
+    }
+    return list
+        .whereType<Map>()
+        .map(Map<String, dynamic>.from)
+        .toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> deviceProperty(
+    AiwitSession session,
+    String cameraId,
+  ) async {
+    final reply = await _get(
+      '$_baseUrl/device_property/${Uri.encodeComponent(cameraId)}',
+      clientId: session.clientId,
+    );
+    return _checkedContent(reply, 'device property');
+  }
+
+  Future<Map<String, dynamic>> detectionArea(
+    AiwitSession session,
+    String cameraId,
+  ) async {
+    final reply = await _get(
+      '$_baseUrl/get_detection_area/${Uri.encodeComponent(session.id)}/${Uri.encodeComponent(cameraId)}',
+      clientId: session.clientId,
+    );
+    return _checkedContent(reply, 'detection area');
+  }
+
+  Future<void> saveDetectionArea(
+    AiwitSession session,
+    String cameraId,
+    Map<String, Object> range,
+  ) async {
+    final reply = await _postForm('$_baseUrl/detection_area', {
+      'session_id': session.id,
+      'device_sn': cameraId,
+      'monitor_range': jsonEncode(range),
+    }, clientId: session.clientId);
+    _checkReply(reply, 'save detection area');
+  }
+
+  Future<void> updateProperty(
+    AiwitSession session,
+    String cameraId,
+    Map<String, String> values,
+  ) async {
+    final reply = await _postForm('$_baseUrl/app_update_property', {
+      'session_id': session.id,
+      'device_sn': cameraId,
+      ...values,
+    }, clientId: session.clientId);
+    _checkReply(reply, 'update property');
+  }
+
+  Future<void> setNotification(
+    AiwitSession session,
+    String cameraId,
+    int flags,
+  ) async {
+    final reply = await _get(
+      '$_baseUrl/set_notification_v2/${Uri.encodeComponent(session.id)}/${Uri.encodeComponent(cameraId)}/$flags',
+      clientId: session.clientId,
+    );
+    _checkReply(reply, 'set notification');
+  }
+
+  Future<List<Map<String, dynamic>>> shareRecord(
+    AiwitSession session,
+    String cameraId,
+  ) async {
+    final reply = await _get(
+      '$_baseUrl/app_group/share_record/${Uri.encodeComponent(session.id)}/${Uri.encodeComponent(cameraId)}',
+      clientId: session.clientId,
+    );
+    _checkReply(reply, 'share record');
+    final records = reply.body['content'];
+    if (records is! List) {
+      throw StateError('Aiwit share record returned no list.');
+    }
+    return records.whereType<Map>().map(Map<String, dynamic>.from).toList();
+  }
+
+  void _checkReply(_AiwitReply reply, String operation) {
+    if (reply.statusCode < 200 ||
+        reply.statusCode >= 300 ||
+        reply.body['resultCode'] != 0) {
+      throw StateError(
+        'Aiwit $operation failed (HTTP ${reply.statusCode}, '
+        'code ${reply.body['resultCode'] ?? 'missing'}): '
+        '${reply.body['msg'] ?? 'No server message'}',
+      );
+    }
+  }
+
+  Map<String, dynamic> _checkedContent(_AiwitReply reply, String operation) {
+    _checkReply(reply, operation);
+    final content = reply.body['content'];
+    if (content is! Map) {
+      throw StateError('Aiwit $operation returned no content.');
+    }
+    return Map<String, dynamic>.from(content);
   }
 
   Future<_AiwitReply> _postForm(
