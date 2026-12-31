@@ -201,6 +201,36 @@ class LocalReceiverClient {
     return data['outputDir'] as String? ?? '';
   }
 
+  Future<({int days, bool recordAudio})> historySettings(
+    LocalReceiverSettings settings,
+  ) async {
+    final data = await _requestJson(
+      settings,
+      'history-settings/${Uri.encodeComponent(settings.cameraId)}',
+    );
+    if (data is! Map || data['days'] is! int || data['recordAudio'] is! bool) {
+      throw const FormatException('Invalid history settings response.');
+    }
+    return (
+      days: data['days'] as int,
+      recordAudio: data['recordAudio'] as bool,
+    );
+  }
+
+  Future<({int days, bool recordAudio})> saveHistorySettings(
+    LocalReceiverSettings settings, {
+    required int days,
+    required bool recordAudio,
+  }) async {
+    await _requestJson(
+      settings,
+      'history-settings/${Uri.encodeComponent(settings.cameraId)}',
+      method: 'PUT',
+      body: jsonEncode({'days': days, 'recordAudio': recordAudio}),
+    );
+    return historySettings(settings);
+  }
+
   Future<String> pair(String url, String code) async {
     final response = await _requestJson(
       LocalReceiverSettings(url: url, token: ''),

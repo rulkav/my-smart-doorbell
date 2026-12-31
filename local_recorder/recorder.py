@@ -252,6 +252,23 @@ class Config:
     archive_dirs: list[Path] = field(default_factory=list)
     lan_auto_pairing: bool = False
     separate_camera_dirs: bool = False
+    history_settings: dict[str, dict] = field(default_factory=dict)
+
+    def history_for(self, camera: str) -> dict:
+        return {"days": 30, "recordAudio": True, **self.history_settings.get(camera, {})}
+
+    def set_history(self, camera: str, days: int, record_audio: bool) -> None:
+        if self.path is None:
+            raise RuntimeError("Recorder settings file is unavailable")
+        data = json.loads(self.path.read_text())
+        updated = dict(data.get("history_settings", {}))
+        updated[camera] = {"days": days, "recordAudio": record_audio}
+        data["history_settings"] = updated
+        temporary = self.path.with_suffix(self.path.suffix + ".tmp")
+        with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
+            json.dump(data, file, indent=2)
+        os.replace(temporary, self.path)
+        self.history_settings[camera] = updated[camera]
 
     def directory_for(self, camera: str) -> Path:
         configured = self.camera_output_dirs.get(camera)
@@ -309,7 +326,30 @@ class Config:
                           for directory in data.get("archive_dirs", [])],
             lan_auto_pairing=bool(data.get("lan_auto_pairing", False)),
             separate_camera_dirs=bool(data.get("separate_camera_dirs", False)),
+            history_settings=data.get("history_settings", {}),
         )
+
+
+def prune_history(config: Config) -> None:
+    """Remove expired recorder events and their matching clips, per camera."""
+    now = datetime.now(timezone.utc)
+    for directory in config.all_directories():
+        for metadata in directory.glob("*.json"):
+            try:
+                event = json.loads(metadata.read_text())
+                camera = event.get("cameraId")
+                if camera not in config.cameras or metadata.stem != event.get("id"):
+                    continue
+                started = datetime.fromisoformat(event["startedAt"].replace("Z", "+00:00"))
+                if started.tzinfo is None:
+                    started = started.replace(tzinfo=timezone.utc)
+                days = config.history_for(camera)["days"]
+                if now - started < timedelta(days=days):
+                    continue
+                metadata.unlink()
+                (directory / f"{metadata.stem}.mp4").unlink(missing_ok=True)
+            except (OSError, ValueError, TypeError, KeyError):
+                LOG.warning("Skipping invalid event file during cleanup: %s", metadata)
 
 
 def _login_headers(client_id: str) -> dict[str, str]:
@@ -598,6 +638,8 @@ class Clip:
     def record(self, seconds: int = CLIP_SECONDS, first_packet_timeout: int | None = None) -> Path | None:
         self.base.parent.mkdir(parents=True, exist_ok=True)
         raw_path = self.base.with_suffix(".raw")
+        audio_path = self.base.with_suffix(".aac")
+        record_audio = self.config.history_for(self.camera)["recordAudio"]
         codec = None
         count = 0
         picture_count = 0
@@ -610,7 +652,9 @@ class Clip:
         for port, source in ((self.audio_port, 2), (self.speak_port, 0)):
             if port <= 0:
                 continue
-            worker = threading.Thread(target=self._auxiliary_loop, args=(port, source, auxiliary), daemon=True)
+            worker = threading.Thread(target=self._auxiliary_loop,
+                                      args=(port, source, auxiliary, audio_path if source == 2 and record_audio else None),
+                                      daemon=True)
             worker.start()
             auxiliary_threads.append(worker)
         address = (self.host, self.video_port)
@@ -654,6 +698,7 @@ class Clip:
             udp.close()
         if not count or codec is None:
             raw_path.unlink(missing_ok=True)
+            audio_path.unlink(missing_ok=True)
             LOG.warning("No video packets for %s", self.camera)
             self._write_metadata(seconds, None, "no_video")
             return None
@@ -662,8 +707,17 @@ class Clip:
         output = self.base.with_suffix(".mp4")
         video_seconds = (last_picture_at - first_picture_at) if first_picture_at is not None and last_picture_at is not None else 0
         frame_rate = max(1.0, min(60.0, (picture_count - 1) / video_seconds)) if video_seconds > 0 and picture_count > 1 else 15.0
-        command = [ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts", "-r", f"{frame_rate:.3f}", "-f", codec, "-i", str(elementary), "-c:v", "copy", "-movflags", "+faststart", str(output)]
+        command = [ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts", "-r", f"{frame_rate:.3f}", "-f", codec, "-i", str(elementary)]
+        has_audio = audio_path.is_file() and audio_path.stat().st_size > 0
+        if has_audio:
+            command += ["-f", "aac", "-i", str(audio_path), "-c:a", "copy", "-shortest"]
+        command += ["-c:v", "copy", "-movflags", "+faststart", str(output)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        if result.returncode and has_audio:
+            LOG.warning("Audio mux failed; keeping the video clip: %s", result.stderr[-500:])
+            video_only = [ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts", "-r", f"{frame_rate:.3f}", "-f", codec, "-i", str(elementary), "-c:v", "copy", "-movflags", "+faststart", str(output)]
+            result = subprocess.run(video_only, capture_output=True, text=True, timeout=120)
+        audio_path.unlink(missing_ok=True)
         if result.returncode or not output.exists() or output.stat().st_size == 0:
             output.unlink(missing_ok=True)
             LOG.error("MP4 conversion failed: %s; raw stream: %s", result.stderr[-1000:], elementary)
@@ -674,10 +728,11 @@ class Clip:
         LOG.info("Saved %s (%d NAL units)", output, count)
         return output
 
-    def _auxiliary_loop(self, port: int, source: int, stop: threading.Event) -> None:
+    def _auxiliary_loop(self, port: int, source: int, stop: threading.Event, audio_path: Path | None = None) -> None:
         udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         udp.settimeout(0.5)
         destination = (self.host, port)
+        audio_file = audio_path.open("wb") if audio_path is not None else None
         try:
             while not stop.is_set():
                 if source == 2:
@@ -688,11 +743,35 @@ class Clip:
                 deadline = time.monotonic() + (2 if source == 2 else 5)
                 while time.monotonic() < deadline and not stop.is_set():
                     try:
-                        udp.recvfrom(2048)
+                        packet, _ = udp.recvfrom(2048)
+                        if audio_file is not None:
+                            frame = self._audio_frame(packet)
+                            if frame is not None:
+                                audio_file.write(frame)
                     except socket.timeout:
                         pass
         finally:
+            if audio_file is not None:
+                audio_file.close()
             udp.close()
+
+    def _audio_frame(self, packet: bytes) -> bytes | None:
+        if len(packet) <= 12 or packet[0] != 0x80 or packet[1] & 0x7f != 97:
+            return None
+        encrypted = packet[12:]
+        if not encrypted or len(encrypted) % 16:
+            return None
+        length = struct.unpack_from("<I", packet, 8)[0]
+        if length < 7 or length > len(encrypted):
+            return None
+        try:
+            frame = AES.new(self.key, AES.MODE_CBC, iv=self.key).decrypt(encrypted)[:length]
+            if frame[:1] != b"\xff" or frame[1] & 0xf0 != 0xf0:
+                return None
+            frame_length = ((frame[3] & 3) << 11) | (frame[4] << 3) | ((frame[5] & 0xe0) >> 5)
+            return frame[:frame_length] if 7 <= frame_length <= length else None
+        except (ValueError, IndexError):
+            return None
 
     def _write_metadata(self, seconds: int, output: Path | None, status: str) -> None:
         metadata = {"id": self.base.name, "cameraId": self.camera, "cameraName": self.config.cameras.get(self.camera, self.camera), "type": self.event_type, "startedAt": self.started_at, "durationSeconds": seconds, "videoPath": str(output) if output else None, "status": status}
@@ -794,6 +873,29 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
 
         def do_PUT(self) -> None:
             route = urllib.parse.urlsplit(self.path).path
+            if route.startswith("/history-settings/"):
+                if not self._authorized():
+                    return
+                camera = urllib.parse.unquote(route.removeprefix("/history-settings/"))
+                if camera not in config.cameras:
+                    self._reply(404, "text/plain", b"Camera not found")
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length <= 0 or length > 4096:
+                        raise ValueError
+                    payload = json.loads(self.rfile.read(length))
+                    days, record_audio = payload["days"], payload["recordAudio"]
+                    if type(days) is not int or not 1 <= days <= 365 or type(record_audio) is not bool:
+                        raise ValueError
+                    with directory_lock:
+                        config.set_history(camera, days, record_audio)
+                        prune_history(config)
+                except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+                    self._reply(400, "text/plain", b"Invalid history settings")
+                    return
+                self._reply(200, "application/json", json.dumps(config.history_for(camera)).encode())
+                return
             if not route.startswith("/camera-settings/"):
                 self._reply(404, "text/plain", b"Not found")
                 return
@@ -872,7 +974,16 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
                            for camera, name in config.cameras.items()]
                 self._reply(200, "application/json", json.dumps(cameras).encode())
                 return
+            if route.startswith("/history-settings/"):
+                camera = urllib.parse.unquote(route.removeprefix("/history-settings/"))
+                if camera not in config.cameras:
+                    self._reply(404, "text/plain", b"Camera not found")
+                    return
+                self._reply(200, "application/json", json.dumps(config.history_for(camera)).encode())
+                return
             if route == "/events":
+                with directory_lock:
+                    prune_history(config)
                 selected_camera = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("cameraId", [None])[0]
                 events = []
                 paths = (path for directory in config.all_directories() for path in directory.glob("*.json"))
@@ -980,7 +1091,8 @@ def setup(path: Path, manual: bool = False) -> None:
               "api_token": existing.get("api_token") or secrets.token_urlsafe(32),
               "use_kcp": use_kcp,
               "camera_output_dirs": existing.get("camera_output_dirs", {}),
-              "archive_dirs": existing.get("archive_dirs", [])}
+              "archive_dirs": existing.get("archive_dirs", []),
+              "history_settings": existing.get("history_settings", {})}
     config["lan_auto_pairing"] = existing.get("lan_auto_pairing", False)
     config["separate_camera_dirs"] = existing.get("separate_camera_dirs", False)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1044,6 +1156,11 @@ def run(config: Config, host: str, port: int) -> None:
     threading.Thread(target=deliver_pushes, name="ring-push", daemon=True).start()
     last_ring_push: dict[str, float] = {}
     stop = threading.Event()
+    def clean_expired() -> None:
+        while not stop.is_set():
+            prune_history(config)
+            stop.wait(3600)
+    threading.Thread(target=clean_expired, name="history-cleanup", daemon=True).start()
     if config.lan_auto_pairing:
         threading.Thread(target=serve_discovery, args=(stop, port), daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())

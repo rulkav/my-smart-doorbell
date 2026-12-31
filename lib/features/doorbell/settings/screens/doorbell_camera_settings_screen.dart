@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/models/local_receiver_settings.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/services/local_receiver_client.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/screens/detection_zone_screen.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/services/camera_settings_selection_store.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/services/doorbell_device_settings_service.dart';
@@ -17,6 +19,12 @@ class DoorbellCameraSettingsScreen extends StatefulWidget {
 class _DoorbellCameraSettingsScreenState
     extends State<DoorbellCameraSettingsScreen> {
   final _service = DoorbellDeviceSettingsService();
+  final _receiver = LocalReceiverClient();
+  LocalReceiverSettings? _receiverSettings;
+  int? _historyDays;
+  bool? _recordAudio;
+  String? _historyError;
+  bool _historySaving = false;
   DoorbellDeviceSettings? _settings;
   List<Map<String, dynamic>>? _shares;
   String? _error;
@@ -28,6 +36,62 @@ class _DoorbellCameraSettingsScreenState
   void initState() {
     super.initState();
     _load();
+    _loadHistory();
+  }
+
+  Future<void> _loadHistory() async {
+    try {
+      final settings = await _receiver.settings(
+        cameraId: widget.selection.device.cameraId,
+        cameraName: widget.selection.title,
+      );
+      if (!settings.isConfigured) {
+        throw StateError('Connect this camera to the local receiver first.');
+      }
+      final history = await _receiver.historySettings(settings);
+      if (mounted) {
+        setState(() {
+          _receiverSettings = settings;
+          _historyDays = history.days;
+          _recordAudio = history.recordAudio;
+          _historyError = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _historyError = error.toString());
+      }
+    }
+  }
+
+  Future<void> _saveHistory(int days, bool recordAudio) async {
+    final settings = _receiverSettings;
+    if (settings == null || _historySaving) {
+      return;
+    }
+    setState(() => _historySaving = true);
+    try {
+      final confirmed = await _receiver.saveHistorySettings(
+        settings,
+        days: days,
+        recordAudio: recordAudio,
+      );
+      if (mounted) {
+        setState(() {
+          _historyDays = confirmed.days;
+          _recordAudio = confirmed.recordAudio;
+          _historyError = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _historyError = error.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _historySaving = false);
+      }
+    }
   }
 
   Future<void> _load() async {
@@ -166,7 +230,7 @@ class _DoorbellCameraSettingsScreenState
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
-    length: 3,
+    length: 4,
     child: Scaffold(
       appBar: AppBar(
         title: Text(widget.selection.device.name),
@@ -182,6 +246,7 @@ class _DoorbellCameraSettingsScreenState
             Tab(text: 'Info'),
             Tab(text: 'More Settings'),
             Tab(text: 'Device Sharing'),
+            Tab(text: 'History'),
           ],
         ),
       ),
@@ -209,7 +274,9 @@ class _DoorbellCameraSettingsScreenState
                   ),
                 if (_saving) const LinearProgressIndicator(),
                 Expanded(
-                  child: TabBarView(children: [_info(), _motion(), _sharing()]),
+                  child: TabBarView(
+                    children: [_info(), _motion(), _sharing(), _history()],
+                  ),
                 ),
               ],
             ),
@@ -353,4 +420,50 @@ class _DoorbellCameraSettingsScreenState
       ],
     );
   }
+
+  Widget _history() => ListView(
+    children: [
+      if (_historyError != null)
+        ListTile(
+          title: Text(_historyError!),
+          trailing: IconButton(
+            onPressed: _loadHistory,
+            icon: const Icon(Icons.refresh),
+          ),
+        ),
+      if (_historyDays != null && _recordAudio != null) ...[
+        SwitchListTile(
+          title: const Text('Record sound'),
+          subtitle: const Text('Add camera audio to new recordings.'),
+          value: _recordAudio!,
+          onChanged: _historySaving
+              ? null
+              : (value) => _saveHistory(_historyDays!, value),
+        ),
+        ListTile(
+          title: const Text('Keep video for'),
+          subtitle: const Text(
+            'Older recordings and event data are deleted from the receiver disk.',
+          ),
+          trailing: DropdownButton<int>(
+            value: _historyDays,
+            items: const [1, 3, 7, 10, 14, 30, 60, 90, 180, 365]
+                .map(
+                  (days) =>
+                      DropdownMenuItem(value: days, child: Text('$days days')),
+                )
+                .toList(),
+            onChanged: _historySaving
+                ? null
+                : (days) {
+                    if (days != null) {
+                      _saveHistory(days, _recordAudio!);
+                    }
+                  },
+          ),
+        ),
+      ],
+      if (_historySaving) const LinearProgressIndicator(),
+    ],
+  );
 }

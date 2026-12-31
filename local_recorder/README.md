@@ -166,14 +166,23 @@ doorbell in `/srv/home-cameras/doorbell` and each additional camera in its own
 folder (for example `/srv/home-cameras/living-room`). The Mac launch agent has been disabled;
 the Flutter app and Mac do not need to be open for recording.
 
-The app's **Cameras → Recording settings** screen lists Front doorbell and
+The app's **Settings** screen lists Front doorbell and
 Living room. A connected camera can have its own receiver URL, access key and
 absolute recording folder on the receiver. The folder is a server path, not a
 phone path. The receiver checks that it can write there and saves it in
 `recorder.json`; History reads the receiver's event index. Previous folders
 remain readable after changing a camera's folder. The Living room setting
 becomes available once that camera is connected to the Aiwit account.
-Each camera opens a full settings page. Its HomeDroid URL and default recording
+Each camera has separate **Connect to device** and **File save path** pages.
+The doorbell's **Doorbell Camera Settings → History** tab controls whether new
+receiver clips include camera sound and how many days (1–365) to keep them.
+The default is sound on and 30 days. Expired event JSON and matching MP4 files
+are deleted from the receiver disk when the setting changes, when Events is
+loaded, and during the receiver's hourly cleanup. Existing silent clips cannot
+gain audio retroactively. These controls require the updated receiver to be
+installed and restarted on HomeDroid.
+
+Its HomeDroid URL and default recording
 folder come from the tracked, non-secret
 `assets/config/local_receiver.json`. Edit that file and rebuild the app if
 the server address changes for everyone. A user can also change the URL and

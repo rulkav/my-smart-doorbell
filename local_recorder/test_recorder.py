@@ -17,7 +17,7 @@ from Crypto.Cipher import AES
 
 from imageio_ffmpeg import get_ffmpeg_exe
 
-from recorder import CloudEventPoller, Clip, Config, EventQueue, JsonObjects, NalAssembler, event_type_from_message, mask, record_event, setup, start_viewer, unmask
+from recorder import CloudEventPoller, Clip, Config, EventQueue, JsonObjects, NalAssembler, event_type_from_message, mask, prune_history, record_event, setup, start_viewer, unmask
 from push_notifications import PushNotifications, UnregisteredError
 
 
@@ -30,6 +30,55 @@ def video_packet(payload: bytes, key: bytes, kind: int = 96) -> bytes:
 
 
 class RecorderTests(unittest.TestCase):
+    def test_history_settings_delete_expired_video_from_disk(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            settings_path = root / "recorder.json"
+            settings_path.write_text(json.dumps({"history_settings": {}}))
+            config = Config("account", "client", {"door": "Door"}, root, "secret", path=settings_path)
+            old = datetime.now(timezone.utc) - timedelta(days=11)
+            recent = datetime.now(timezone.utc) - timedelta(days=2)
+            for name, date in (("old", old), ("recent", recent)):
+                (root / f"{name}.json").write_text(json.dumps({"id": name, "cameraId": "door", "startedAt": date.isoformat()}))
+                (root / f"{name}.mp4").write_bytes(b"video")
+            config.set_history("door", 10, False)
+            prune_history(config)
+            self.assertFalse((root / "old.json").exists())
+            self.assertFalse((root / "old.mp4").exists())
+            self.assertTrue((root / "recent.mp4").exists())
+            self.assertEqual(json.loads(settings_path.read_text())["history_settings"]["door"],
+                             {"days": 10, "recordAudio": False})
+
+    def test_history_settings_endpoint_and_audio_frame(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = root / "recorder.json"
+            path.write_text(json.dumps({"account": "account", "client_id": "client",
+                "cameras": {"door": "Door"}, "output_dir": str(root), "api_token": "secret"}))
+            config = Config.load(path)
+            server = start_viewer(config, "127.0.0.1", 0)
+            url = f"http://127.0.0.1:{server.server_port}/history-settings/door"
+            headers = {"Authorization": "Bearer secret"}
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as response:
+                    self.assertEqual(json.load(response), {"days": 30, "recordAudio": True})
+                request = urllib.request.Request(url, data=b'{"days":10,"recordAudio":false}',
+                                                 headers=headers, method="PUT")
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(json.load(response), {"days": 10, "recordAudio": False})
+            finally:
+                server.shutdown()
+                server.server_close()
+            clip = Clip(config, "door", "ring", {"pk": "1234567890abcdef", "ip": "127.0.0.1", "video_port": 1})
+            frame = bytes([0xff, 0xf1, 0x50, 0x80, 0x01, 0x5f, 0xfc, 1, 2, 3])
+            # ADTS length is 10 bytes in this synthetic AAC packet.
+            frame = frame[:3] + bytes([frame[3], 0x01, 0x5f]) + frame[6:]
+            header = bytearray(12)
+            header[0], header[1] = 0x80, 97
+            struct.pack_into("<I", header, 8, len(frame))
+            encrypted = AES.new(clip.key, AES.MODE_CBC, iv=clip.key).encrypt(frame + bytes(6))
+            self.assertEqual(clip._audio_frame(bytes(header) + encrypted), frame)
+
     def test_push_endpoint_requires_auth_and_known_camera(self):
         with tempfile.TemporaryDirectory() as folder:
             config = Config("account", "client", {"door": "Door"}, Path(folder), "secret")
@@ -271,7 +320,7 @@ class RecorderTests(unittest.TestCase):
             new = (root / "new").resolve()
             (old / "event_1.json").write_text(json.dumps({
                 "id": "event_1", "cameraId": "camera", "type": "motion",
-                "startedAt": "2026-01-01T00:00:00Z", "videoPath": str(old / "event_1.mp4"),
+                "startedAt": datetime.now(timezone.utc).isoformat(), "videoPath": str(old / "event_1.mp4"),
             }))
             (old / "event_1.mp4").write_bytes(b"old-video")
             path = root / "recorder.json"
