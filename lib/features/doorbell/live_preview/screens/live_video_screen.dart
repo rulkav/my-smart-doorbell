@@ -5,6 +5,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
+import 'package:my_smart_door_bell/features/doorbell/history/services/local_receiver_client.dart';
 import 'package:my_smart_door_bell/features/doorbell/live_preview/widgets/live_video_widgets.dart';
 import 'package:my_smart_door_bell/features/doorbell/recording/services/doorbell_recorder.dart';
 import 'package:my_smart_door_bell/generated/locale_keys.g.dart';
@@ -81,8 +82,24 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
       try {
         final recordingPath = widget.recorder.recordingPath;
         if (recordingPath != null) {
+          final receiver = LocalReceiverClient();
+          var recordAudio = (await receiver.cachedHistorySettings(cameraId))
+              .recordAudio;
+          try {
+            final settings = await receiver.settings(cameraId: cameraId);
+            if (settings.isConfigured) {
+              recordAudio =
+                  (await receiver
+                          .historySettings(settings)
+                          .timeout(const Duration(seconds: 2)))
+                      .recordAudio;
+            }
+          } catch (_) {
+            // A local capture can continue when the receiver is offline.
+          }
           await _channel.invokeMethod<void>('startRecording', {
             'path': recordingPath,
+            'recordAudio': recordAudio,
           });
         }
         await _channel.invokeMethod<void>('configure', {

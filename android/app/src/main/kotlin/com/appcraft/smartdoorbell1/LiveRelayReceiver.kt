@@ -158,7 +158,7 @@ class LiveRelayReceiver(
                         if (audioPackets in 1..5 && bytes.size > 12 && (bytes[0].toInt() and 0xff) == 0x80) {
                             Log.i("SmartDoorBellRelay", "audio packet #$audioPackets length=${bytes.size} head=${bytes.headHex()}")
                         }
-                        if (!audioBlocked.get()) onAudioPacket(bytes)
+                        onAudioPacket(bytes)
                     }
                 } catch (_: java.net.SocketTimeoutException) {
                 } catch (error: Throwable) {

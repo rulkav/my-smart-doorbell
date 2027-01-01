@@ -122,7 +122,7 @@ class MainActivity : FlutterActivity() {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) result.error("INVALID_PATH", "Recording path is required.", null)
                         else {
-                            LiveVideoRegistry.startRecording(path)
+                            LiveVideoRegistry.startRecording(path, call.argument<Boolean>("recordAudio") ?: true)
                             result.success(null)
                         }
                     }

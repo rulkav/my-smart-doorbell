@@ -30,10 +30,10 @@ object LiveVideoRegistry {
     var talkRequested = false
     var recording: LiveMp4Recorder? = null
 
-    fun startRecording(path: String) {
+    fun startRecording(path: String, recordAudio: Boolean) {
         if (recording?.path == path) return
         recording?.finish()
-        recording = LiveMp4Recorder(File(path))
+        recording = LiveMp4Recorder(File(path), recordAudio)
     }
 
     fun stopRecording(): String? {
@@ -143,7 +143,10 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
             config.audioPort,
             config.speakPort,
             config.useKcp,
-            onAudioPacket = { packet -> audioPlayer?.onPacket(packet) },
+            onAudioPacket = { packet ->
+                activeKey?.let { LiveVideoRegistry.recording?.onAudioPacket(packet, it.toByteArray(Charsets.UTF_8)) }
+                if (!LiveVideoRegistry.audioBlocked) audioPlayer?.onPacket(packet)
+            },
             onPacket = { packet -> push(packet) },
         ).also {
             it.start()

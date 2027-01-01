@@ -78,3 +78,27 @@ screen restores portrait orientation and system bars when closed.
 `flutter build apk --debug --flavor dev`, and `git diff --check` passed.
 The landscape layout and native video surface still need a visual check on a
 physical device.
+
+## Receiver history and Events layout
+
+The receiver now stores decrypted camera AAC in new MP4 clips when **Record
+sound** is enabled. Per-camera History settings default to 30 days and sound
+enabled. Expired recorder event metadata and matching MP4 files are removed
+from disk. The new receiver API and pruning behavior passed 22 Python tests;
+`flutter analyze`, all 37 Flutter tests, and the dev APK build passed.
+
+The Events screen was compared with Aiwit on RMX2063: video at the top, date
+picker, seven-day strip, event count, and time-first cards. The updated APK
+was installed on RMX2063; receiver playback, the date controls, and JPEG
+previews on event cards were visible. The History tab loaded its settings
+without a SocketException after the receiver address was refreshed, and the
+smaller retention dropdown was checked on the phone.
+
+The updated receiver was deployed and restarted on HomeDroid. A fresh
+control recording was inspected with FFmpeg and contained H.264 video plus
+AAC audio at 16 kHz, mono. Four control recordings and their matching media
+were removed after verification. Android Phone capture also adds camera AAC
+when available and honors the cached sound setting; a separate new Phone
+capture on RMX2063 could not be verified because the camera returned no
+video. Older silent clips remain silent. Physical ring capture with audio
+and phone recording on a successful live session remain device checks.

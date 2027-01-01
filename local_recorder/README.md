@@ -176,11 +176,13 @@ becomes available once that camera is connected to the Aiwit account.
 Each camera has separate **Connect to device** and **File save path** pages.
 The doorbell's **Doorbell Camera Settings → History** tab controls whether new
 receiver clips include camera sound and how many days (1–365) to keep them.
-The default is sound on and 30 days. Expired event JSON and matching MP4 files
-are deleted from the receiver disk when the setting changes, when Events is
-loaded, and during the receiver's hourly cleanup. Existing silent clips cannot
-gain audio retroactively. These controls require the updated receiver to be
-installed and restarted on HomeDroid.
+The default is sound on and 30 days. Expired event JSON, matching MP4 files,
+and generated JPEG thumbnails are deleted from the receiver disk when the
+setting changes, when Events is loaded, and during the receiver's hourly
+cleanup. Events serves a JPEG preview for each available clip; previews are
+generated on first request. Existing silent clips cannot gain audio
+retroactively. These controls require the updated receiver to be installed
+and restarted on HomeDroid.
 
 Its HomeDroid URL and default recording
 folder come from the tracked, non-secret

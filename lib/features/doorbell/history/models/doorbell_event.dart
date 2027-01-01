@@ -41,6 +41,7 @@ class DoorbellEvent {
     required this.startedAt,
     this.duration,
     this.videoPath,
+    this.thumbnailPath,
   });
 
   /// Generates a unique event id (timestamp plus random suffix).
@@ -61,6 +62,7 @@ class DoorbellEvent {
 
   /// Path of the recorded capture file, when the event has one.
   final String? videoPath;
+  final String? thumbnailPath;
 
   DoorbellEvent copyWith({
     String? cameraId,
@@ -69,6 +71,7 @@ class DoorbellEvent {
     DateTime? startedAt,
     Duration? duration,
     String? videoPath,
+    String? thumbnailPath,
   }) {
     return DoorbellEvent(
       id: id,
@@ -78,6 +81,7 @@ class DoorbellEvent {
       startedAt: startedAt ?? this.startedAt,
       duration: duration ?? this.duration,
       videoPath: videoPath ?? this.videoPath,
+      thumbnailPath: thumbnailPath ?? this.thumbnailPath,
     );
   }
 
@@ -91,6 +95,7 @@ class DoorbellEvent {
       'startedAt': startedAt.toIso8601String(),
       'durationSeconds': duration?.inSeconds,
       'videoPath': videoPath,
+      'thumbnailPath': thumbnailPath,
     };
   }
 
@@ -110,6 +115,7 @@ class DoorbellEvent {
     }
     final durationSeconds = map['durationSeconds'];
     final videoPath = map['videoPath'];
+    final thumbnailPath = map['thumbnailPath'];
     return DoorbellEvent(
       id: id,
       cameraId: map['cameraId'] as String? ?? '',
@@ -120,6 +126,9 @@ class DoorbellEvent {
           ? Duration(seconds: durationSeconds)
           : null,
       videoPath: videoPath is String && videoPath.isNotEmpty ? videoPath : null,
+      thumbnailPath: thumbnailPath is String && thumbnailPath.isNotEmpty
+          ? thumbnailPath
+          : null,
     );
   }
 
@@ -133,7 +142,8 @@ class DoorbellEvent {
           other.type == type &&
           other.startedAt == startedAt &&
           other.duration == duration &&
-          other.videoPath == videoPath;
+          other.videoPath == videoPath &&
+          other.thumbnailPath == thumbnailPath;
 
   @override
   int get hashCode => Object.hash(
@@ -144,6 +154,7 @@ class DoorbellEvent {
     startedAt,
     duration,
     videoPath,
+    thumbnailPath,
   );
 
   @override

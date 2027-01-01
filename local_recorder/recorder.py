@@ -348,6 +348,7 @@ def prune_history(config: Config) -> None:
                     continue
                 metadata.unlink()
                 (directory / f"{metadata.stem}.mp4").unlink(missing_ok=True)
+                (directory / f"{metadata.stem}.jpg").unlink(missing_ok=True)
             except (OSError, ValueError, TypeError, KeyError):
                 LOG.warning("Skipping invalid event file during cleanup: %s", metadata)
 
@@ -710,7 +711,7 @@ class Clip:
         command = [ffmpeg_executable(), "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts", "-r", f"{frame_rate:.3f}", "-f", codec, "-i", str(elementary)]
         has_audio = audio_path.is_file() and audio_path.stat().st_size > 0
         if has_audio:
-            command += ["-f", "aac", "-i", str(audio_path), "-c:a", "copy", "-shortest"]
+            command += ["-f", "aac", "-i", str(audio_path), "-map", "0:v:0", "-map", "1:a:0", "-c:a", "copy"]
         command += ["-c:v", "copy", "-movflags", "+faststart", str(output)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)
         if result.returncode and has_audio:
@@ -994,6 +995,7 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
                             continue
                         if data.get("videoPath"):
                             data["videoPath"] = f"/video/{data['id']}"
+                            data["thumbnailPath"] = f"/thumbnail/{data['id']}"
                         events.append(data)
                     except (OSError, ValueError):
                         LOG.warning("Skipping invalid event file: %s", path)
@@ -1043,6 +1045,30 @@ def start_viewer(config: Config, host: str, port: int, trigger_events: queue.Que
                             left -= len(chunk)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
+                return
+            if route.startswith("/thumbnail/"):
+                event_id = route.removeprefix("/thumbnail/")
+                if not event_id or any(ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-" for ch in event_id):
+                    self._reply(400, "text/plain", b"Invalid event ID")
+                    return
+                video = next((directory / f"{event_id}.mp4" for directory in config.all_directories()
+                              if (directory / f"{event_id}.mp4").is_file()), None)
+                if video is None:
+                    self._reply(404, "text/plain", b"Video not found")
+                    return
+                thumbnail = video.with_suffix(".jpg")
+                if not thumbnail.is_file():
+                    try:
+                        result = subprocess.run([ffmpeg_executable(), "-hide_banner", "-loglevel", "error",
+                            "-y", "-ss", "1", "-i", str(video), "-frames:v", "1", "-vf", "scale=320:-1", str(thumbnail)],
+                            capture_output=True, timeout=15)
+                    except (OSError, subprocess.TimeoutExpired):
+                        self._reply(404, "text/plain", b"Thumbnail unavailable")
+                        return
+                    if result.returncode or not thumbnail.is_file():
+                        self._reply(404, "text/plain", b"Thumbnail unavailable")
+                        return
+                self._reply(200, "image/jpeg", thumbnail.read_bytes())
                 return
             self._reply(404, "text/plain", b"Not found")
 

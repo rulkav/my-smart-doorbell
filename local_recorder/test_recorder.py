@@ -294,6 +294,7 @@ class RecorderTests(unittest.TestCase):
                 "videoPath": str(directory / "event_1.mp4"),
             }))
             (directory / "event_1.mp4").write_bytes(b"0123456789")
+            (directory / "event_1.jpg").write_bytes(b"jpeg")
             config = Config("account", "client", {"camera": "Door"}, directory, "secret")
             server = start_viewer(config, "127.0.0.1", 0)
             base = f"http://127.0.0.1:{server.server_port}"
@@ -303,7 +304,12 @@ class RecorderTests(unittest.TestCase):
                 self.assertEqual(error.exception.code, 401)
                 request = urllib.request.Request(base + "/events", headers={"Authorization": "Bearer secret"})
                 with urllib.request.urlopen(request) as response:
-                    self.assertEqual(json.load(response)[0]["videoPath"], "/video/event_1")
+                    event = json.load(response)[0]
+                    self.assertEqual(event["videoPath"], "/video/event_1")
+                    self.assertEqual(event["thumbnailPath"], "/thumbnail/event_1")
+                request = urllib.request.Request(base + "/thumbnail/event_1", headers={"Authorization": "Bearer secret"})
+                with urllib.request.urlopen(request) as response:
+                    self.assertEqual(response.read(), b"jpeg")
                 request = urllib.request.Request(base + "/video/event_1", headers={"Authorization": "Bearer secret", "Range": "bytes=2-5"})
                 with urllib.request.urlopen(request) as response:
                     self.assertEqual(response.status, 206)

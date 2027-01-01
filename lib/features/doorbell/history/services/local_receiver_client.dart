@@ -211,9 +211,30 @@ class LocalReceiverClient {
     if (data is! Map || data['days'] is! int || data['recordAudio'] is! bool) {
       throw const FormatException('Invalid history settings response.');
     }
-    return (
+    final result = (
       days: data['days'] as int,
       recordAudio: data['recordAudio'] as bool,
+    );
+    await _storage.write(
+      key: _key(settings.cameraId, 'history_days'),
+      value: '${result.days}',
+    );
+    await _storage.write(
+      key: _key(settings.cameraId, 'record_audio'),
+      value: '${result.recordAudio}',
+    );
+    return result;
+  }
+
+  Future<({int days, bool recordAudio})> cachedHistorySettings(
+    String cameraId,
+  ) async {
+    final values = await _storage.readAll();
+    final days =
+        int.tryParse(values[_key(cameraId, 'history_days')] ?? '') ?? 30;
+    return (
+      days: days.clamp(1, 365),
+      recordAudio: values[_key(cameraId, 'record_audio')] != 'false',
     );
   }
 
@@ -337,6 +358,10 @@ class LocalReceiverClient {
             final videoPath = event['videoPath'];
             if (videoPath is String && videoPath.isNotEmpty) {
               event['videoPath'] = base.resolve(videoPath).toString();
+            }
+            final thumbnailPath = event['thumbnailPath'];
+            if (thumbnailPath is String && thumbnailPath.isNotEmpty) {
+              event['thumbnailPath'] = base.resolve(thumbnailPath).toString();
             }
             return DoorbellEvent.fromMap(event);
           })

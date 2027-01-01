@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/features/doorbell/connection/models/aiwit_battery.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/models/local_receiver_settings.dart';
 import 'package:my_smart_door_bell/features/doorbell/history/services/local_receiver_client.dart';
+import 'package:my_smart_door_bell/features/doorbell/settings/models/receiver_defaults.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/screens/detection_zone_screen.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/services/camera_settings_selection_store.dart';
 import 'package:my_smart_door_bell/features/doorbell/settings/services/doorbell_device_settings_service.dart';
@@ -41,14 +42,25 @@ class _DoorbellCameraSettingsScreenState
 
   Future<void> _loadHistory() async {
     try {
-      final settings = await _receiver.settings(
+      var settings = await _receiver.settings(
         cameraId: widget.selection.device.cameraId,
         cameraName: widget.selection.title,
       );
       if (!settings.isConfigured) {
         throw StateError('Connect this camera to the local receiver first.');
       }
-      final history = await _receiver.historySettings(settings);
+      late final ({int days, bool recordAudio}) history;
+      try {
+        history = await _receiver.historySettings(settings);
+      } catch (_) {
+        final defaults = await ReceiverDefaults.load();
+        settings = await _receiver.autoSetup(
+          cameraId: widget.selection.device.cameraId,
+          cameraName: widget.selection.title,
+          fallbackUrl: defaults.url,
+        );
+        history = await _receiver.historySettings(settings);
+      }
       if (mounted) {
         setState(() {
           _receiverSettings = settings;
@@ -440,26 +452,49 @@ class _DoorbellCameraSettingsScreenState
               ? null
               : (value) => _saveHistory(_historyDays!, value),
         ),
-        ListTile(
-          title: const Text('Keep video for'),
-          subtitle: const Text(
-            'Older recordings and event data are deleted from the receiver disk.',
-          ),
-          trailing: DropdownButton<int>(
-            value: _historyDays,
-            items: const [1, 3, 7, 10, 14, 30, 60, 90, 180, 365]
-                .map(
-                  (days) =>
-                      DropdownMenuItem(value: days, child: Text('$days days')),
-                )
-                .toList(),
-            onChanged: _historySaving
-                ? null
-                : (days) {
-                    if (days != null) {
-                      _saveHistory(days, _recordAudio!);
-                    }
-                  },
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Keep video for',
+                      style: TextStyle(fontSize: 16),
+                    ),
+                  ),
+                  DropdownButton<int>(
+                    value: _historyDays,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.black,
+                      fontStyle: FontStyle.normal,
+                    ),
+                    items: const [1, 3, 7, 10, 14, 30, 60, 90, 180, 365]
+                        .map(
+                          (days) => DropdownMenuItem(
+                            value: days,
+                            child: Text('$days days'),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: _historySaving
+                        ? null
+                        : (days) {
+                            if (days != null) {
+                              _saveHistory(days, _recordAudio!);
+                            }
+                          },
+                  ),
+                ],
+              ),
+              const Text(
+                'Older recordings and event data are deleted from the receiver disk.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
           ),
         ),
       ],
