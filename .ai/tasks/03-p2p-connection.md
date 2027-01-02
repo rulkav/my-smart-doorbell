@@ -1,0 +1,2 @@
+# 03 Transport
+Owner: Developer + Tester. Read reports 01/02. Verify native P2P bridge initialization, UDP handshake, endpoint selection, session lifetime and retries. Apply one evidence-based change at a time; log result and revert only your own failed experiment if appropriate. Stop wakeup retries after media arrives or bounded timeout. Ensure cleanup on exit. Acceptance: actual media packets, not merely sync ACK. Save report 03.md. If blocked, record evidence and return to diagnostics.

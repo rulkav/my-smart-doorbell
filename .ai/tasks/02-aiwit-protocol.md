@@ -1,0 +1,2 @@
+# 02 Aiwit protocol
+Owner: Architect. Read report 01 and existing authorized protocol notes. Compare working Aiwit and failing app on the user's device sequentially. Compare preview-start, wakeup flags/order, P2P registration, session identifiers, UDP type, endpoints, socket binding, subscription and keepalive. Use existing authorized diagnostics; do not bypass authentication or expose secrets. Identify first evidenced divergence and propose one test. Save report 02.md. If comparison unavailable, state why.

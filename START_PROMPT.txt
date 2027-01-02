@@ -1,0 +1,1 @@
+Read .ai/TEAM.md and .ai/PROGRESS.md. Follow AGENTS.md instructions (or AGENTS.doorbell.md if supplied). Discover and use existing OpenCode agents. Execute the next pending task from .ai/tasks/, loading only relevant context. Save evidence in .ai/reports/ and update progress. Continue sequentially until verified or blocked. Preserve existing changes; do not push unverified fixes.

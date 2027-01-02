@@ -21,6 +21,7 @@ class DoorbellRecorder {
   int? _audioPort;
   int? _speakPort;
   var _useKcp = false;
+  P2pConfig _p2pConfig = const P2pConfig.defaults();
   var _recording = false;
   var _talking = false;
 
@@ -32,6 +33,7 @@ class DoorbellRecorder {
   int? get audioPort => _audioPort;
   int? get speakPort => _speakPort;
   bool get useKcp => _useKcp;
+  P2pConfig get p2pConfig => _p2pConfig;
   String? get cameraId => _cameraId;
   String? get clientId => _clientId;
   String? get recordingPath => _recordingFile?.path;
@@ -57,6 +59,7 @@ class DoorbellRecorder {
     _clientId = clientId.trim();
     _cameraId = cameraId.trim();
     _useKcp = p2pConfig.useKcp;
+    _p2pConfig = p2pConfig;
 
     try {
       final preview = await _commands.send(
@@ -64,7 +67,6 @@ class DoorbellRecorder {
         clientId: _clientId!,
         cameraId: _cameraId!,
         command: 'wakeup',
-        extras: const {'flag': 1},
       );
       _previewKey = _extractPreviewKey(preview, source: 'wakeup');
       _setRelayEndpoint(preview);
@@ -92,6 +94,23 @@ class DoorbellRecorder {
       await stop(sendFinish: false);
       rethrow;
     }
+  }
+
+  Future<void> retryWakeup() async {
+    final account = _account;
+    final clientId = _clientId;
+    final cameraId = _cameraId;
+    if (!_recording || account == null || clientId == null || cameraId == null) {
+      return;
+    }
+    final preview = await _commands.send(
+      account: account,
+      clientId: clientId,
+      cameraId: cameraId,
+      command: 'wakeup',
+    );
+    _previewKey = _extractPreviewKey(preview, source: 'wakeup');
+    _setRelayEndpoint(preview);
   }
 
   Future<void> stop({bool sendFinish = true}) async {

@@ -285,11 +285,14 @@ class AiwitApi {
     final stunServers = _readServerList(content['stun_servers']);
     final p2p = p2pServers.isNotEmpty ? p2pServers.first : null;
     final stun = stunServers.isNotEmpty ? stunServers.first : null;
+    // The account API can still return the retired 9003 rendezvous endpoint.
+    // The installed Aiwit Android client currently uses the 17051 endpoint.
+    final retiredP2p = p2p?.host == '47.107.28.145' && p2p?.port == 9003;
     final config = P2pConfig(
-      p2pServer: p2p?.host ?? fallback.p2pServer,
-      p2pPort: p2p?.port ?? fallback.p2pPort,
-      stunServer: stun?.host ?? fallback.stunServer,
-      stunPort: stun?.port ?? fallback.stunPort,
+      p2pServer: retiredP2p ? fallback.p2pServer : p2p?.host ?? fallback.p2pServer,
+      p2pPort: retiredP2p ? fallback.p2pPort : p2p?.port ?? fallback.p2pPort,
+      stunServer: retiredP2p ? fallback.stunServer : stun?.host ?? fallback.stunServer,
+      stunPort: retiredP2p ? fallback.stunPort : stun?.port ?? fallback.stunPort,
       encrypt: useEncryptedP2p,
       useKcp: content['use_kcp']?.toString() == '1',
     );

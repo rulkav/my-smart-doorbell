@@ -1,0 +1,2 @@
+# 04 Video
+Owner: Developer + Tester. Proceed when media packets arrive. Check sequence gaps, fragmentation, NAL/access-unit boundaries, SPS/PPS and IDR handling. Reject incomplete units; initialize decoder only with valid configuration and keyframe. Verify rendered frames on device, not merely decoder initialization. Preserve existing recording path. Add focused tests where possible. Save report 04.md.

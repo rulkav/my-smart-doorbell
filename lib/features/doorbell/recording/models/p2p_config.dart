@@ -9,9 +9,9 @@ class P2pConfig {
   });
 
   const P2pConfig.defaults()
-    : p2pServer = '47.107.28.145',
-      p2pPort = 9003,
-      stunServer = '47.91.164.241',
+    : p2pServer = '47.245.120.253',
+      p2pPort = 17051,
+      stunServer = '47.107.28.145',
       stunPort = 17051,
       encrypt = false,
       useKcp = false;

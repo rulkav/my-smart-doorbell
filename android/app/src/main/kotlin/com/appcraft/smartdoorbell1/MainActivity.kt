@@ -65,6 +65,8 @@ class MainActivity : FlutterActivity() {
                             "downKbps" to 0,
                             "upKbps" to 0,
                             "receivedBytes" to 0L,
+                            "videoPackets" to 0L,
+                            "videoAgeMs" to -1L,
                             "sentBytes" to 0L,
                         )
                     )

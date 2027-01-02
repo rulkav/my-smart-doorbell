@@ -47,7 +47,6 @@ class LiveRelayReceiver(
             val nextSocket = DatagramSocket().apply { soTimeout = 100 }
             videoSocket = nextSocket
             var lastSync = 0L
-            var packetCount = 0
             val buffer = ByteArray(1600)
             Log.i("SmartDoorBellRelay", "start host=$host videoPort=$videoPort useKcp=$useKcp")
             while (running.get()) {
@@ -61,13 +60,6 @@ class LiveRelayReceiver(
                     nextSocket.receive(packet)
                     if (packet.length > 0) {
                         val bytes = unmask(packet.data.copyOf(packet.length))
-                        packetCount += 1
-                        if (packetCount <= 5 || packetCount % 100 == 0) {
-                            Log.i(
-                                "SmartDoorBellRelay",
-                                "packet #$packetCount length=${packet.length} head=${bytes.headHex()} ascii=${bytes.safeAscii()}",
-                            )
-                        }
                         onPacket(bytes)
                     }
                 } catch (_: java.net.SocketTimeoutException) {
@@ -138,7 +130,6 @@ class LiveRelayReceiver(
             val nextSocket = DatagramSocket().apply { soTimeout = 100 }
             audioSocket = nextSocket
             var lastSync = 0L
-            var audioPackets = 0
             val buffer = ByteArray(1600)
             Log.i("SmartDoorBellRelay", "start audio host=$host audioPort=$audioPort")
             while (running.get()) {
@@ -152,12 +143,6 @@ class LiveRelayReceiver(
                     nextSocket.receive(packet)
                     if (packet.length > 0) {
                         val bytes = unmask(packet.data.copyOf(packet.length))
-                        if (bytes.size > 12 && (bytes[0].toInt() and 0xff) == 0x80) {
-                            audioPackets += 1
-                        }
-                        if (audioPackets in 1..5 && bytes.size > 12 && (bytes[0].toInt() and 0xff) == 0x80) {
-                            Log.i("SmartDoorBellRelay", "audio packet #$audioPackets length=${bytes.size} head=${bytes.headHex()}")
-                        }
                         onAudioPacket(bytes)
                     }
                 } catch (_: java.net.SocketTimeoutException) {
@@ -211,7 +196,7 @@ class LiveRelayReceiver(
         val key = "0" + md5("eead%Hb27Zf\$v#vG${clientId}sync")
         val kcp = if (useKcp) ""","kcp_enable":1""" else ""
         val json =
-            """{"cmd":"sync","udid":"$clientId","peer":"$cameraId","ad_type":"udp","from":$from$kcp,"k":"$key"}"""
+            """{"cmd":"sync","udid":"$clientId","peer":"$cameraId","type":"udp","from":$from$kcp,"k":"$key"}"""
         val bytes = mask(json.toByteArray(Charsets.UTF_8))
         socket.send(DatagramPacket(bytes, bytes.size, address, port))
         sentBytes.addAndGet(bytes.size.toLong())
@@ -220,7 +205,7 @@ class LiveRelayReceiver(
 
     private fun sendHeartbeat(socket: DatagramSocket, address: InetAddress, port: Int) {
         val json =
-            """{"cmd":"rdsession-heartbeat","udid":"$clientId","peer":"$cameraId","ad_type":"udp","net_mode":1,"speed":0,"packet_loss":0}"""
+            """{"cmd":"rdsession-heartbeat","udid":"$clientId","peer":"$cameraId","type":"udp","net_mode":1,"speed":0,"packet_loss":0}"""
         val bytes = mask(json.toByteArray(Charsets.UTF_8))
         socket.send(DatagramPacket(bytes, bytes.size, address, port))
         sentBytes.addAndGet(bytes.size.toLong())
@@ -251,9 +236,6 @@ class LiveRelayReceiver(
         val digest = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
-
-    private fun ByteArray.headHex(): String =
-        take(16).joinToString(" ") { "%02x".format(it) }
 
     private fun ByteArray.safeAscii(): String =
         take(80).map { byte ->

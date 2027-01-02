@@ -1,0 +1,2 @@
+# 01 Diagnostics
+Owner: Architect + Tester. Read CONTEXT.md. Run pwd, git status, git log -8 --oneline, git diff --stat, adb devices -l. Inspect relevant diffs without reverting. Locate camera screen, session service, UDP/P2P bridge, decoder, receiver and existing protocol notes. Reproduce on RMX2063. Capture bounded, redacted logs with timestamps and packet counters. Identify earliest failing stage: session, handshake, media arrival, assembly, decode or rendering. Save `.ai/reports/01.md` with paths, evidence and next experiment. Do not edit unrelated code.

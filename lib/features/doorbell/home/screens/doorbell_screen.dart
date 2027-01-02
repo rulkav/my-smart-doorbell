@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_smart_door_bell/common/di/injector_module.dart';
@@ -29,6 +30,7 @@ class DoorbellScreen extends StatefulWidget {
 }
 
 class _DoorbellScreenState extends State<DoorbellScreen> {
+  static const _p2pChannel = MethodChannel('smart_doorbell/p2p');
   CameraSelection? _selection;
   final _account = TextEditingController();
   final _password = TextEditingController();
@@ -127,6 +129,20 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
         await _recorder!.stop();
       } else {
         await _ensureSession();
+        if (Platform.isAndroid) {
+          final p2p = _session?.p2pConfig ?? const P2pConfig.defaults();
+          await _p2pChannel.invokeMethod<void>('start', {
+            'clientId': _clientId.text,
+            'p2pServer': p2p.p2pServer,
+            'p2pPort': p2p.p2pPort,
+            'stunServer': p2p.stunServer,
+            'stunPort': p2p.stunPort,
+            'encrypt': p2p.encrypt,
+          });
+          await _p2pChannel.invokeMethod<void>('connect', {
+            'cameraId': _cameraId.text.trim(),
+          });
+        }
         _recorder = DoorbellRecorder();
         _subscribeToDeviceEvents();
         _recording = await _recorder!.start(
@@ -171,6 +187,13 @@ class _DoorbellScreenState extends State<DoorbellScreen> {
         }
       }
     } catch (error) {
+      if (Platform.isAndroid && !openedLiveView) {
+        try {
+          await _p2pChannel.invokeMethod<void>('stop');
+        } on PlatformException {
+          // Keep the connection error visible when P2P cleanup also fails.
+        }
+      }
       _error = error.toString();
     } finally {
       if (mounted) {

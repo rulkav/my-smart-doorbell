@@ -1,0 +1,2 @@
+# 07 Release
+Owner: Reviewer + Coordinator. Require successful physical-device verification and regression checks. Review git diff; exclude secrets, private captures, unrelated changes and temporary logs. Preserve preexisting user edits. Commit verified changes and push to appropriate remote branch (main only if verified and intended). No force-push. Record hash, branch, push result and limitations in report 07.md and PROGRESS.md. If blocked, do not push unverified fix to main.

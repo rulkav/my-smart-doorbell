@@ -1,0 +1,2 @@
+# 06 Verification
+Owner: Tester + Reviewer. Build/install on verified RMX2063. Test cold start, real live video/audio, five-minute playback, five reopen cycles, background/resume and network recovery where practical. Verify HomeDroid responds, Events playback, audio toggle and retention cleanup with temporary fixtures. Run flutter analyze, flutter test, flutter build apk --debug and existing receiver tests. Record exact results and any manual checks still needed in report 06.md. No success claim without rendered frames.

@@ -32,7 +32,9 @@ class LiveVideoScreen extends StatefulWidget {
 
 class _LiveVideoScreenState extends State<LiveVideoScreen> {
   static const _channel = MethodChannel('smart_doorbell/live_video');
+  static const _p2pChannel = MethodChannel('smart_doorbell/p2p');
   Timer? _statsTimer;
+  Timer? _wakeupTimer;
   Timer? _wakelockTimer;
   bool _isClosing = false;
   bool _streamStopped = false;
@@ -49,6 +51,8 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   String? _savedRecordingPath;
   int _downKbps = 0;
   int _upKbps = 0;
+  int _videoAgeMs = -1;
+  bool _waking = false;
 
   @override
   void initState() {
@@ -116,9 +120,43 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
         await _channel.invokeMethod<void>('setAudioBlocked', {
           'blocked': _cameraAudioBlocked,
         });
+        _wakeupTimer?.cancel();
+        _wakeupTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+          unawaited(_retryWakeup());
+        });
       } on PlatformException {
         // The platform view can be recreated while moving between routes.
       }
+    }
+  }
+
+  Future<void> _retryWakeup() async {
+    if (_streamStopped || (_videoAgeMs >= 0 && _videoAgeMs < 5000) || _waking) {
+      return;
+    }
+    _waking = true;
+    try {
+      await widget.recorder.retryWakeup();
+      final key = widget.recorder.previewKey;
+      final host = widget.recorder.relayHost;
+      final videoPort = widget.recorder.videoPort;
+      if (key != null && host != null && videoPort != null) {
+        await _channel.invokeMethod<void>('configure', {
+          'key': key,
+          'relayHost': host,
+          'videoPort': videoPort,
+          'audioPort': widget.recorder.audioPort ?? 0,
+          'speakPort': widget.recorder.speakPort ?? 0,
+          'useKcp': widget.recorder.useKcp,
+          'clientId': widget.recorder.clientId,
+          'cameraId': widget.recorder.cameraId,
+          'cameraOem': widget.cameraOem,
+        });
+      }
+    } on Object {
+      // A later wakeup can still succeed while the camera is waking.
+    } finally {
+      _waking = false;
     }
   }
 
@@ -130,6 +168,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
       final stats = await _channel.invokeMapMethod<String, Object?>('stats');
       final downKbps = stats?['downKbps'];
       final upKbps = stats?['upKbps'];
+      final videoAgeMs = stats?['videoAgeMs'];
       if (mounted) {
         setState(() {
           if (downKbps is num) {
@@ -137,6 +176,9 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
           }
           if (upKbps is num) {
             _upKbps = upKbps.round();
+          }
+          if (videoAgeMs is num) {
+            _videoAgeMs = videoAgeMs.round();
           }
         });
       }
@@ -150,6 +192,15 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
       return;
     }
     _streamStopped = true;
+    _wakeupTimer?.cancel();
+
+    if (Platform.isAndroid) {
+      try {
+        await _p2pChannel.invokeMethod<void>('stop');
+      } on PlatformException {
+        // The command session must still close when P2P is unavailable.
+      }
+    }
 
     await _stopTalk();
 
@@ -186,6 +237,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
   @override
   void dispose() {
     _statsTimer?.cancel();
+    _wakeupTimer?.cancel();
     _wakelockTimer?.cancel();
     unawaited(WakelockPlus.disable());
     unawaited(_stopStream());
@@ -467,6 +519,7 @@ class _LiveVideoScreenState extends State<LiveVideoScreen> {
                             signalDbm: widget.signalDbm,
                             downKbps: _downKbps,
                             upKbps: _upKbps,
+                            hasVideo: _videoAgeMs >= 0 && _videoAgeMs < 5000,
                             onBack: _isClosing ? null : _close,
                             compact: compact,
                           ),

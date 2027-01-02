@@ -10,6 +10,7 @@ class LiveHeader extends StatelessWidget {
     required this.signalDbm,
     required this.downKbps,
     required this.upKbps,
+    required this.hasVideo,
     required this.onBack,
     required this.compact,
   });
@@ -19,6 +20,7 @@ class LiveHeader extends StatelessWidget {
   final int? signalDbm;
   final int downKbps;
   final int upKbps;
+  final bool hasVideo;
   final VoidCallback? onBack;
   final bool compact;
 
@@ -58,9 +60,9 @@ class LiveHeader extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.circle,
-                      color: Color(0xff29c951),
+                      color: hasVideo ? const Color(0xff29c951) : Colors.grey,
                       size: 22,
                     ),
                     const SizedBox(width: 14),

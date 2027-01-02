@@ -3,7 +3,7 @@ package com.appcraft.smartdoorbell1
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import com.camtro.doorbell.p2p.P2PSession
+import com.eken.doorbell.p2p.P2PSession
 import io.flutter.plugin.common.MethodChannel
 
 class NativeP2pBridge(private val channel: MethodChannel) {
@@ -11,7 +11,6 @@ class NativeP2pBridge(private val channel: MethodChannel) {
     private var session: P2PSession? = null
     private var listener: P2PSession.P2PClientCall? = null
     private var connectedPeer: String? = null
-    private var packetCount = 0
 
     fun start(
         clientId: String,
@@ -40,17 +39,12 @@ class NativeP2pBridge(private val channel: MethodChannel) {
             }
 
             override fun p2pReceiveDataCall(peer: String?, data: ByteArray?, length: Int) {
-                if (data == null || length <= 0) return
-                val packetLength = minOf(length, data.size)
-                val packet = data.copyOf(packetLength)
-                packetCount += 1
-                if (packetCount <= 5 || packetCount % 100 == 0) {
-                    Log.i("SmartDoorBellP2P", "packet #$packetCount peer=$peer length=$packetLength")
-                }
-                main.post {
-                    LiveVideoRegistry.current?.push(packet)
-                    channel.invokeMethod("packet", packet)
-                }
+                if (data == null || data.isEmpty()) return
+                // Aiwit's third callback argument is the stream source (1=video,
+                // 2=audio), not the byte count. The byte array contains the packet.
+                // P2P establishes the peer session. The preview itself is read
+                // from the relay socket; mixing both packet sources corrupts
+                // fragmented NAL units and feeds MediaCodec from two threads.
             }
         }
         nextSession.setEncrypt(encrypt)
@@ -58,7 +52,6 @@ class NativeP2pBridge(private val channel: MethodChannel) {
         nextSession.addListener(nextListener)
         session = nextSession
         listener = nextListener
-        packetCount = 0
     }
 
     fun connect(cameraId: String) {

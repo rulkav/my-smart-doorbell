@@ -72,7 +72,13 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
     private var activeRelayConfig: RelayConfig? = null
     private var activeKey: String? = null
     private val fragmentedNal = ByteArrayOutputStream()
+    private var fragmentActive = false
+    private var sps: ByteArray? = null
+    private var pps: ByteArray? = null
+    private var vps: ByteArray? = null
     private val receivedBytes = AtomicLong(0)
+    private val videoPackets = AtomicLong(0)
+    private val lastVideoAt = AtomicLong(0)
     private var lastStatsAt = System.currentTimeMillis()
     private var lastReceivedStatsBytes = 0L
     private var lastSentStatsBytes = 0L
@@ -167,6 +173,8 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
         receivedBytes.addAndGet(packet.size.toLong())
         val streamType = packet[1].toInt() and 0x7f
         if (streamType != 96 && streamType != 100) return
+        videoPackets.incrementAndGet()
+        lastVideoAt.set(System.currentTimeMillis())
         val encrypted = packet.copyOfRange(12, packet.size)
         if (encrypted.isEmpty() || encrypted.size % 16 != 0) return
         val plainLength = readLittleEndianInt(packet, 8)
@@ -196,15 +204,25 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
                     fragmentedNal.reset()
                     fragmentedNal.write(byteArrayOf(0, 0, 0, 1))
                     fragmentedNal.write((payload[0].toInt() and 0xe0) or (flags and 0x1f))
+                    fragmentActive = true
                 }
+                if (!fragmentActive) return null
                 fragmentedNal.write(payload, 2, payload.size - 2)
-                if (flags and 0x40 != 0) fragmentedNal.toByteArray() else null
+                if (fragmentedNal.size() > 4 * 1024 * 1024) {
+                    fragmentedNal.reset()
+                    fragmentActive = false
+                    return null
+                }
+                if (flags and 0x40 != 0) {
+                    fragmentActive = false
+                    fragmentedNal.toByteArray()
+                } else null
             }
             24 -> { // STAP-A
                 val out = ByteArrayOutputStream(); var index = 1
                 while (index + 2 <= payload.size) {
                     val size = ((payload[index].toInt() and 0xff) shl 8) or (payload[index + 1].toInt() and 0xff)
-                    index += 2; if (index + size > payload.size) break
+                    index += 2; if (size == 0 || index + size > payload.size) break
                     out.write(byteArrayOf(0, 0, 0, 1)); out.write(payload, index, size); index += size
                 }; out.toByteArray()
             }
@@ -212,23 +230,79 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
         }
     }
 
+    private fun nalUnits(data: ByteArray): List<ByteArray> {
+        val starts = ArrayList<Int>()
+        var index = 0
+        while (index <= data.size - 5) {
+            if (data[index] == 0.toByte() && data[index + 1] == 0.toByte() &&
+                data[index + 2] == 0.toByte() && data[index + 3] == 1.toByte()) {
+                starts.add(index)
+                index += 4
+            } else index++
+        }
+        return starts.mapIndexedNotNull { position, start ->
+            val end = starts.getOrNull(position + 1) ?: data.size
+            if (end > start + 4) data.copyOfRange(start, end) else null
+        }
+    }
+
     private fun queueNal(nal: ByteArray) {
         try {
-            if (codec == null) {
-                val codecMime = mime ?: return
-                Log.i("SmartDoorBellVideo", "starting codec mime=$codecMime")
-                codec = MediaCodec.createDecoderByType(codecMime).apply {
-                    configure(MediaFormat.createVideoFormat(codecMime, 1920, 1080), surface, null, 0); start()
+            val codecMime = mime ?: return
+            for (unit in nalUnits(nal)) {
+                val type = if (codecMime == "video/hevc")
+                    (unit[4].toInt() and 0x7e) shr 1 else unit[4].toInt() and 0x1f
+                if (codecMime == "video/hevc") {
+                    when (type) {
+                        32 -> vps = unit
+                        33 -> sps = unit
+                        34 -> pps = unit
+                    }
+                } else {
+                    when (type) {
+                        7 -> sps = unit
+                        8 -> pps = unit
+                    }
+                }
+                val keyFrame = if (codecMime == "video/hevc") type in 16..21 else type == 5
+                val picture = if (codecMime == "video/hevc") type in 0..31 else type in 1..5
+                if (!picture) continue
+                if (codec == null) {
+                    if (!keyFrame || sps == null || pps == null ||
+                        (codecMime == "video/hevc" && vps == null)) continue
+                    Log.i("SmartDoorBellVideo", "starting decoder at key frame mime=$codecMime")
+                    val format = MediaFormat.createVideoFormat(codecMime, 1920, 1080)
+                    if (codecMime == "video/hevc") {
+                        format.setByteBuffer("csd-0", java.nio.ByteBuffer.wrap(vps!! + sps!! + pps!!))
+                    } else {
+                        format.setByteBuffer("csd-0", java.nio.ByteBuffer.wrap(sps!!))
+                        format.setByteBuffer("csd-1", java.nio.ByteBuffer.wrap(pps!!))
+                    }
+                    codec = MediaCodec.createDecoderByType(codecMime).apply {
+                        configure(format, surface, null, 0)
+                        start()
+                    }
+                }
+                val decoder = codec ?: continue
+                val input = decoder.dequeueInputBuffer(10000)
+                if (input >= 0) {
+                    val buffer = decoder.getInputBuffer(input)
+                    if (buffer != null && buffer.capacity() >= unit.size) {
+                        buffer.clear()
+                        buffer.put(unit)
+                        decoder.queueInputBuffer(input, 0, unit.size, timestampUs, 0)
+                        timestampUs += 33333
+                    } else {
+                        decoder.queueInputBuffer(input, 0, 0, timestampUs, 0)
+                    }
+                }
+                val info = MediaCodec.BufferInfo()
+                var output = decoder.dequeueOutputBuffer(info, 0)
+                while (output >= 0) {
+                    decoder.releaseOutputBuffer(output, true)
+                    output = decoder.dequeueOutputBuffer(info, 0)
                 }
             }
-            val decoder = codec ?: return
-            val index = decoder.dequeueInputBuffer(0)
-            if (index >= 0) {
-                decoder.getInputBuffer(index)?.apply { clear(); put(nal) }
-                decoder.queueInputBuffer(index, 0, nal.size, timestampUs, 0); timestampUs += 33333
-            }
-            val info = MediaCodec.BufferInfo(); var output = decoder.dequeueOutputBuffer(info, 0)
-            while (output >= 0) { decoder.releaseOutputBuffer(output, true); output = decoder.dequeueOutputBuffer(info, 0) }
         } catch (error: Exception) {
             Log.e("SmartDoorBellVideo", "codec failed", error)
             resetDecoder()
@@ -245,9 +319,19 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
                 fragmentedNal.write(byteArrayOf(0, 0, 0, 1))
                 fragmentedNal.write((payload[0].toInt() and 0x81) or ((flags and 0x3f) shl 1))
                 fragmentedNal.write(payload[1].toInt())
+                fragmentActive = true
             }
+            if (!fragmentActive) return null
             fragmentedNal.write(payload, 3, payload.size - 3)
-            if (flags and 0x40 != 0) fragmentedNal.toByteArray() else null
+            if (fragmentedNal.size() > 4 * 1024 * 1024) {
+                fragmentedNal.reset()
+                fragmentActive = false
+                return null
+            }
+            if (flags and 0x40 != 0) {
+                fragmentActive = false
+                fragmentedNal.toByteArray()
+            } else null
         } else byteArrayOf(0, 0, 0, 1) + payload
     }
 
@@ -268,6 +352,11 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
         audioPlayer = null
         cipher = null
         activeKey = null
+        mime = null
+        sps = null
+        pps = null
+        vps = null
+        timestampUs = 0L
         if (clearConfig) {
             LiveVideoRegistry.pendingRelay = null
             LiveVideoRegistry.pendingKey = null
@@ -285,6 +374,7 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
         } finally {
             codec = null
             fragmentedNal.reset()
+            fragmentActive = false
         }
     }
 
@@ -304,6 +394,8 @@ class LiveVideoSurface(private val context: Context) : PlatformView, TextureView
             "downKbps" to downKbps,
             "upKbps" to upKbps,
             "receivedBytes" to received,
+            "videoPackets" to videoPackets.get(),
+            "videoAgeMs" to if (lastVideoAt.get() == 0L) -1L else now - lastVideoAt.get(),
             "sentBytes" to sent,
         )
     }
