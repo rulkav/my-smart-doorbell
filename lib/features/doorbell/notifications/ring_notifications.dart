@@ -218,7 +218,9 @@ class RingNotifications with WidgetsBindingObserver {
     final data = message.data;
     if (data['eventType'] != 'ring' ||
         data['eventId'] is! String ||
-        data['cameraId'] is! String) {
+        (data['eventId'] as String).isEmpty ||
+        data['cameraId'] is! String ||
+        (data['cameraId'] as String).isEmpty) {
       return;
     }
     final id = data['eventId'] as String;
