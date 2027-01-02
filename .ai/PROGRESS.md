@@ -6,5 +6,5 @@ Status: live camera video and audio restored and verified on RMX2063.
 - [x] 04 video assembly and decoder — clear live frames rendered with advancing timestamps. Report: .ai/reports/04.md.
 - [x] 05 live audio — AAC plays via media routing; user confirmed normal loudness. Report: .ai/reports/05.md.
 - [x] 06 device testing — cold install, more than five minutes of live preview, repeated reopen and automated checks passed. Report: .ai/reports/06.md.
-- [ ] 07 Git release
-Current task: 07. Commit and push the verified changes. Preserve existing recordings and unrelated local changes.
+- [x] 07 Git release — verified changes committed as eb98fcd and pushed to origin/main. Report: .ai/reports/07.md.
+Current task: complete. Preserve existing recordings and unrelated local changes.
